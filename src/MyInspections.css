@@ -1,0 +1,1038 @@
+.rc-inspections-screen,
+.rc-live-inspection-screen {
+  background: var(--rc-color-page);
+  color: var(--rc-color-navy);
+}
+
+.rc-inspections-scroll,
+.rc-live-inspection-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.rc-inspections-scroll::-webkit-scrollbar,
+.rc-live-inspection-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.rc-inspections-scroll {
+  padding: 1.5rem 1rem
+    calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspections-scroll {
+  padding-top: 1.25rem;
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspections-header p {
+  margin-top: 0.375rem;
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspections-tabs {
+  margin-top: 0.75rem;
+  padding-block: 0.3125rem;
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspection-tab-panel {
+  margin-top: 0.75rem;
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspection-content-heading {
+  margin-bottom: 0.5rem;
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspection-card {
+  margin-top: 0.5rem;
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspection-property-image {
+  aspect-ratio: 1.65;
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspection-card-details {
+  padding-block: 0.625rem;
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspection-completed-indicator {
+  margin-top: 0.375rem;
+}
+
+.rc-inspections-screen.is-last-meeting .rc-inspection-card-button.is-recording {
+  min-height: 2.875rem;
+  margin-top: 0.625rem;
+}
+
+.rc-inspections-header h1 {
+  color: #14171b;
+  font-size: 1.375rem;
+  font-weight: 500;
+}
+
+.rc-inspections-header p {
+  max-width: 22rem;
+  margin-top: 0.5rem;
+  color: #666b71;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.rc-inspections-tabs {
+  display: flex;
+  min-height: 3.25rem;
+  gap: 0.25rem;
+  align-items: center;
+  margin-top: 1rem;
+  padding: 0.375rem;
+  border-radius: var(--rc-radius-pill);
+  background: var(--rc-color-surface);
+}
+
+.rc-inspections-tabs button {
+  min-width: 0;
+  min-height: 2.5rem;
+  flex: 1 1 0;
+  padding: 0 0.375rem;
+  border: 0;
+  border-radius: var(--rc-radius-pill);
+  background: transparent;
+  color: #555b62;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rc-inspections-tabs button.is-active {
+  background: var(--rc-color-navy);
+  color: var(--rc-color-surface);
+}
+
+.rc-inspection-card {
+  overflow: hidden;
+  margin-top: 1rem;
+  border-radius: 1.125rem;
+  background: var(--rc-color-navy);
+  color: var(--rc-color-surface);
+}
+
+.rc-inspection-card-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.rc-inspection-image-wrap {
+  position: relative;
+}
+
+.rc-inspection-property-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.55;
+  object-fit: cover;
+  object-position: center 45%;
+}
+
+.rc-inspection-card-details {
+  padding: 0.75rem;
+}
+
+.rc-inspection-card-details h3 {
+  color: var(--rc-color-surface);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.rc-inspection-date-row {
+  display: flex;
+  min-height: 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: rgb(255 255 255 / 84%);
+  font-size: 0.75rem;
+}
+
+.rc-inspection-time {
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--rc-radius-pill);
+  background: rgb(255 255 255 / 18%);
+  white-space: nowrap;
+}
+
+.rc-inspection-card-details h2 {
+  margin-top: 0.25rem;
+  color: var(--rc-color-surface);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.rc-inspection-property-type {
+  margin-top: 0.25rem;
+  color: rgb(255 255 255 / 85%);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.rc-inspection-agent {
+  margin-top: 0.25rem;
+  color: #58b6a8;
+  font-size: 0.75rem;
+}
+
+.rc-inspection-avatars {
+  display: flex;
+  flex: 0 0 auto;
+  padding-right: 0.125rem;
+}
+
+.rc-inspection-avatars span {
+  display: grid;
+  width: 1.875rem;
+  height: 1.875rem;
+  place-items: center;
+  margin-left: -0.375rem;
+  border: 1px solid var(--rc-color-surface);
+  border-radius: 50%;
+  background: #159a8c;
+  color: var(--rc-color-surface);
+  font-size: 0.625rem;
+}
+
+.rc-inspection-avatars span + span {
+  background: #e9a932;
+}
+
+.rc-inspection-live-button {
+  display: flex;
+  width: 100%;
+  min-height: 3.125rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  border: 0;
+  border-radius: var(--rc-radius-pill);
+  background: var(--rc-color-surface);
+  color: var(--rc-color-navy);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rc-inspection-tab-panel {
+  margin-top: 1rem;
+}
+
+.rc-inspection-content-heading {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.rc-inspection-content-heading > svg {
+  flex: 0 0 auto;
+  margin-top: 0.125rem;
+  color: var(--rc-color-navy);
+}
+
+.rc-inspection-heading-copy {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.rc-inspection-heading-copy p {
+  grid-column: 1 / -1;
+}
+
+.rc-inspection-content-heading h2 {
+  color: #14171b;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.rc-inspection-content-heading p {
+  margin-top: 0.1875rem;
+  color: #6b7178;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.rc-inspection-live-indicator,
+.rc-inspection-completed-indicator {
+  display: inline-flex;
+  min-height: 1.75rem;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
+  border-radius: var(--rc-radius-pill);
+  font-size: 0.625rem;
+  font-weight: 600;
+}
+
+.rc-inspection-live-indicator {
+  background: #fff0ef;
+  color: #ad3f45;
+}
+
+.rc-inspection-live-indicator > span {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: #d9575f;
+}
+
+.rc-inspection-completed-indicator {
+  background: #e8f7f3;
+  color: var(--rc-color-teal);
+}
+
+.rc-inspection-image-live {
+  position: absolute;
+  top: 0.625rem;
+  left: 0.625rem;
+  display: inline-flex;
+  min-height: 1.375rem;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0 0.5rem;
+  border-radius: var(--rc-radius-pill);
+  background: #dc555b;
+  color: var(--rc-color-surface);
+  font-size: 0.625rem;
+  font-weight: 600;
+}
+
+.rc-inspection-image-live > span {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--rc-color-surface);
+}
+
+.rc-inspection-date-badge {
+  position: absolute;
+  top: 0;
+  right: 0.875rem;
+  display: grid;
+  min-width: 2.75rem;
+  min-height: 4.25rem;
+  align-content: center;
+  justify-items: center;
+  padding: 0.375rem;
+  border-radius: 0 0 0.75rem 0.75rem;
+  background: #176d70;
+  color: var(--rc-color-surface);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.rc-inspection-date-badge span:last-child {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.rc-inspection-card-button {
+  display: flex;
+  width: 100%;
+  min-height: 2.875rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: var(--rc-radius-pill);
+  background: var(--rc-color-surface);
+  color: var(--rc-color-navy);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.rc-inspection-card-button-label {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0 auto;
+}
+
+.rc-inspection-card-button > svg {
+  flex: 0 0 auto;
+}
+
+.rc-inspection-card-button.is-recording {
+  background: var(--rc-color-surface);
+  color: var(--rc-color-navy);
+}
+
+.rc-inspection-completed-indicator {
+  display: inline-flex;
+  min-height: 1.5rem;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+  padding: 0 0.625rem;
+  border-radius: var(--rc-radius-pill);
+  background: #c9efeb;
+  color: #126b60;
+  font-size: 0.6875rem;
+}
+
+.rc-inspection-started {
+  display: inline-flex;
+  min-height: 1.375rem;
+  align-items: center;
+  margin-top: 0.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--rc-radius-pill);
+  background: rgb(255 255 255 / 18%);
+  color: rgb(255 255 255 / 92%);
+  font-size: 0.6875rem;
+}
+
+.rc-inspection-dialog-overlay {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 1rem;
+  background: rgb(5 20 34 / 58%);
+}
+
+.rc-inspection-details-dialog {
+  position: relative;
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 1.25rem;
+  border-radius: 1.25rem;
+  background: var(--rc-color-surface);
+  color: var(--rc-color-navy);
+  box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 20%);
+  overscroll-behavior: contain;
+}
+
+.rc-inspection-details-dialog h2 {
+  padding-right: 2rem;
+  color: var(--rc-color-navy);
+  font-size: 1.25rem;
+}
+
+.rc-inspection-recording-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.rc-inspection-recording-header {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+}
+
+.rc-inspection-recording-header h2 {
+  padding-right: 2.75rem;
+}
+
+.rc-inspection-recording-player {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: #0b1722;
+}
+
+.rc-inspection-recording-player video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: contain;
+}
+
+.rc-inspection-recording-unavailable {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  color: rgb(255 255 255 / 82%);
+  font-size: 0.875rem;
+}
+
+.rc-inspection-recording-unavailable svg {
+  color: #8ca4b9;
+}
+
+.rc-inspection-recording-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.rc-inspection-recording-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #eef3f8;
+  color: var(--rc-color-navy);
+}
+
+.rc-inspection-recording-note > svg {
+  flex: 0 0 auto;
+  margin-top: 0.125rem;
+}
+
+.rc-inspection-recording-note strong {
+  font-size: 0.8125rem;
+}
+
+.rc-inspection-recording-note p {
+  margin-top: 0.1875rem;
+  color: #536272;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.rc-inspection-recording-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
+}
+
+.rc-inspection-recording-footer button {
+  min-width: 6rem;
+}
+
+.rc-inspection-recording-dialog :focus-visible {
+  outline: 2px solid var(--rc-color-teal);
+  outline-offset: 3px;
+}
+
+.rc-inspection-dialog-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #eef3f8;
+  color: var(--rc-color-navy);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rc-inspection-dialog-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.rc-inspection-booking-details {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.125rem 0;
+}
+
+.rc-inspection-booking-details > div {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.rc-inspection-booking-details dt {
+  color: #697887;
+  font-size: 0.75rem;
+}
+
+.rc-inspection-booking-details dd {
+  margin: 0;
+  color: #1c2f42;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.rc-inspection-dialog-copy {
+  margin-top: 0.875rem;
+  color: #536272;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.rc-inspection-dialog-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.rc-inspection-dialog-button {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  border-radius: var(--rc-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.rc-inspection-dialog-button.is-secondary {
+  background: #eef3f8;
+  color: var(--rc-color-navy);
+}
+
+.rc-inspection-dialog-button.is-danger {
+  background: #a9363e;
+  color: var(--rc-color-surface);
+}
+
+.rc-inspection-card-button:focus-visible,
+.rc-inspection-live-button:focus-visible,
+.rc-inspection-dialog-button:focus-visible,
+.rc-inspection-dialog-close:focus-visible,
+.rc-inspection-empty button:focus-visible {
+  outline: 2px solid var(--rc-color-teal);
+  outline-offset: 3px;
+}
+
+.rc-inspection-empty {
+  display: flex;
+  min-height: 18rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  border: 1px solid #e8ebef;
+  border-radius: 1.25rem;
+  background: var(--rc-color-surface);
+  text-align: center;
+}
+
+.rc-inspection-empty-icon {
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #eef3f8;
+  color: var(--rc-color-navy);
+}
+
+.rc-inspection-empty h2 {
+  margin-top: 1rem;
+  color: #171b20;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.rc-inspection-empty p {
+  max-width: 18rem;
+  margin-top: 0.375rem;
+  color: #6b7178;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.rc-inspection-empty button {
+  min-height: 2.75rem;
+  margin-top: 1.125rem;
+  padding: 0 1.125rem;
+  border: 0;
+  border-radius: var(--rc-radius-pill);
+  background: var(--rc-color-navy);
+  color: var(--rc-color-surface);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rc-inspections-bottom-navigation {
+  margin: 0.75rem 1rem
+    calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+
+
+.rc-live-inspection-scroll {
+  padding-bottom: 1.5rem;
+}
+
+.rc-live-video-panel {
+  position: relative;
+  height: min(34dvh, 18rem);
+  min-height: 13.75rem;
+  border-bottom: 2px solid var(--rc-color-teal);
+  border-radius: 0 0 1.5rem 1.5rem;
+  background: var(--rc-color-navy);
+}
+
+.rc-live-call-controls {
+  position: absolute;
+  right: 0;
+  bottom: 0.875rem;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.rc-live-call-control {
+  display: grid;
+  width: 2.625rem;
+  height: 2.625rem;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 76%);
+  border-radius: 50%;
+  background: #62778d;
+  color: var(--rc-color-surface);
+  cursor: pointer;
+}
+
+.rc-live-call-control.is-muted {
+  background: #64788e;
+}
+
+.rc-live-call-control:not(.is-muted):not(.is-end-call) {
+  border-color: var(--rc-color-teal);
+  background: var(--rc-color-teal);
+}
+
+.rc-live-call-control.is-end-call {
+  border-color: #fa0e12;
+  background: #fa0e12;
+}
+
+.rc-live-inspection-content {
+  padding: 1rem;
+}
+
+.rc-live-verification-heading {
+  display: flex;
+  min-height: 1.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.rc-live-verification-heading h1 {
+  color: #15191e;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.rc-live-checks-badge {
+  display: inline-flex;
+  min-height: 1.375rem;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--rc-radius-pill);
+  background: #c9f9d1;
+  color: var(--rc-color-teal);
+  font-size: 0.625rem;
+}
+
+.rc-live-checks-badge > span {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: #35c75a;
+}
+
+.rc-live-location-status {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid;
+  border-radius: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rc-live-location-status.is-mismatch {
+  border-color: #ffa2a4;
+  background: #fff0f0;
+  color: #fa3034;
+}
+
+.rc-live-location-status.is-verified {
+  border-color: var(--rc-color-presentation-teal);
+  background: #e5f7f3;
+  color: var(--rc-color-teal);
+}
+
+.rc-live-status-icon {
+  flex: 0 0 auto;
+  padding-top: 0.0625rem;
+}
+
+.rc-live-status-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 0.125rem;
+}
+
+.rc-live-status-copy strong {
+  color: #5b6065;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.rc-live-status-copy > span {
+  color: #777d82;
+  font-size: 0.625rem;
+  line-height: 1.25;
+}
+
+.rc-live-status-update {
+  flex: 0 0 auto;
+  padding-top: 0.125rem;
+  font-size: 0.5625rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rc-live-prototype-note {
+  display: block;
+  margin-top: 0.25rem;
+  color: #858a8f;
+  font-size: 0.5625rem;
+  line-height: 1.2;
+}
+
+.rc-live-check-list {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0.375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-live-check-list li {
+  display: flex;
+  min-height: 1.625rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: #646a70;
+  font-size: 0.75rem;
+}
+
+.rc-live-check-list strong {
+  padding: 0.1875rem 0.5rem;
+  border-radius: var(--rc-radius-pill);
+  font-size: 0.625rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.rc-live-check-list .is-check {
+  background: #c9f9d1;
+  color: var(--rc-color-teal);
+}
+
+.rc-live-check-list .is-reviewed {
+  background: #c9f9d1;
+  color: #259d37;
+}
+
+.rc-live-check-list .is-progress {
+  background: #dceaff;
+  color: #0872dc;
+}
+
+.rc-live-property-location {
+  margin-top: 0.75rem;
+}
+
+.rc-live-property-location h2 {
+  margin-bottom: 0.5rem;
+  color: #15191e;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.rc-live-map-card {
+  padding: 0.75rem;
+  border-radius: 1.25rem;
+  background: var(--rc-color-surface);
+}
+
+.rc-live-map-heading {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.375rem;
+  color: var(--rc-color-teal);
+}
+
+.rc-live-map-heading > svg {
+  margin-top: 0.125rem;
+}
+
+.rc-live-map-heading > div {
+  display: grid;
+  min-width: 0;
+  gap: 0.0625rem;
+}
+
+.rc-live-map-heading strong {
+  color: #60676d;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.rc-live-map-heading span {
+  color: #8b9094;
+  font-size: 0.625rem;
+  line-height: 1.2;
+}
+
+.rc-live-map-heading button {
+  padding: 0.125rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--rc-color-teal);
+  font-size: 0.5625rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rc-live-map-card img {
+  display: block;
+  width: 100%;
+  height: 5.5rem;
+  margin-top: 0.5rem;
+  border-radius: 0.625rem;
+  object-fit: cover;
+  object-position: center;
+  transition: height 180ms ease;
+}
+
+.rc-live-map-card img.is-expanded {
+  height: 12rem;
+}
+
+.rc-live-bookings-button {
+  width: 100%;
+  min-height: 3.125rem;
+  margin-top: 1.25rem;
+  border: 0;
+  border-radius: var(--rc-radius-pill);
+  background: var(--rc-color-navy);
+  color: var(--rc-color-surface);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 22rem) {
+  .rc-inspections-screen.is-last-meeting .rc-inspections-scroll {
+    padding-top: 1rem;
+  }
+
+  .rc-inspections-screen.is-last-meeting .rc-inspections-header p {
+    margin-top: 0.25rem;
+  }
+
+  .rc-inspections-screen.is-last-meeting .rc-inspections-tabs {
+    margin-top: 0.5rem;
+    padding-block: 0.25rem;
+  }
+
+  .rc-inspections-screen.is-last-meeting .rc-inspection-tab-panel {
+    margin-top: 0.5rem;
+  }
+
+  .rc-inspections-screen.is-last-meeting .rc-inspection-content-heading {
+    margin-bottom: 0.25rem;
+  }
+
+  .rc-inspections-screen.is-last-meeting .rc-inspection-card {
+    margin-top: 0.375rem;
+  }
+
+  .rc-inspections-screen.is-last-meeting .rc-inspection-card-details {
+    padding-block: 0.5rem;
+  }
+
+  .rc-inspections-screen.is-last-meeting .rc-inspection-completed-indicator {
+    margin-top: 0.25rem;
+  }
+
+  .rc-inspections-screen.is-last-meeting .rc-inspection-card-button.is-recording {
+    margin-top: 0.5rem;
+  }
+
+  .rc-inspections-scroll {
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
+  }
+
+  .rc-inspection-property-type {
+    font-size: 0.75rem;
+  }
+
+  .rc-inspections-bottom-navigation {
+    margin-right: 0.75rem;
+    margin-left: 0.75rem;
+    gap: 0.25rem;
+  }
+
+  .rc-live-inspection-content {
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
+  }
+
+  .rc-live-verification-heading h1 {
+    font-size: 0.9375rem;
+  }
+
+  .rc-live-location-status {
+    padding: 0.5rem;
+  }
+
+  .rc-live-status-update {
+    font-size: 0.5rem;
+  }
+
+  .rc-live-map-heading {
+    grid-template-columns: 1.125rem minmax(0, 1fr) auto;
+    gap: 0.25rem;
+  }
+
+  .rc-live-map-heading button {
+    font-size: 0.5rem;
+  }
+}

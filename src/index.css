@@ -1,0 +1,141 @@
+:root {
+  color-scheme: light;
+  font-family: var(--rc-font-family);
+  font-size: 16px;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --rc-color-navy: #16324f;
+  --rc-color-teal: #159a8c;
+  --rc-color-presentation-teal: #44aea3;
+  --rc-color-teal-soft: #c8e4e4;
+  --rc-color-page: #f5f7fa;
+  --rc-color-surface: #ffffff;
+  --rc-color-text: var(--rc-color-navy);
+  --rc-color-text-muted: #687585;
+  --rc-color-border: #d1d8df;
+  --rc-color-success-surface: #ccfece;
+  --rc-color-info-surface: #b4dff1;
+  --rc-color-danger: #ff0000;
+  --rc-color-danger-surface: #fee8e8;
+
+  --rc-font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --rc-font-size-xs: 0.6875rem;
+  --rc-font-size-sm: 0.75rem;
+  --rc-font-size-body: 0.875rem;
+  --rc-font-size-base: 1rem;
+  --rc-font-size-lg: 1.125rem;
+  --rc-font-size-xl: 1.25rem;
+  --rc-font-size-2xl: 1.5rem;
+
+  --rc-space-1: 0.25rem;
+  --rc-space-2: 0.5rem;
+  --rc-space-3: 0.75rem;
+  --rc-space-4: 1rem;
+  --rc-space-5: 1.5rem;
+  --rc-space-6: 2rem;
+  --rc-space-7: 3rem;
+
+  --rc-radius-sm: 0.5rem;
+  --rc-radius-card: 0.75rem;
+  --rc-radius-pill: 999px;
+  --rc-shadow-card: 0 2px 6px rgb(22 50 79 / 8%);
+
+  --rc-page-gutter: 1rem;
+  --rc-content-max-width: 76rem;
+
+  color: var(--rc-color-text);
+  background: var(--rc-color-page);
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --rc-page-gutter: 1.5rem;
+  }
+}
+
+@media (min-width: 80rem) {
+  :root {
+    --rc-page-gutter: 2rem;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--rc-color-page);
+  color: var(--rc-color-text);
+  font: 400 var(--rc-font-size-base) / 1.5 var(--rc-font-family);
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--rc-color-navy);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: var(--rc-font-size-2xl);
+}
+
+h2 {
+  font-size: var(--rc-font-size-xl);
+}
+
+h3 {
+  font-size: var(--rc-font-size-lg);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--rc-color-teal);
+  outline-offset: 2px;
+}

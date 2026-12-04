@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="306" height="134" viewBox="0 0 151 66" fill="none">
+  <path d="M63.1 16.5 74.9 5.1a.9.9 0 0 1 1.2 0L87.8 16.5" stroke="#16324F" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M81.9 12.5V7.2h3.4v8.4" fill="#16324F"/>
+  <path d="m66.1 16.6 9.4-9.1 9.3 9.1v9.2c0 1.4-1.1 2.5-2.5 2.5H68.6c-1.4 0-2.5-1.1-2.5-2.5z" fill="#16324F"/>
+  <circle cx="84" cy="22.6" r="6.4" fill="#159A8C" stroke="#F5F7FA" stroke-width="1.1"/>
+  <path d="m81.4 22.5 1.7 1.8 3.5-3.8" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="75.5" y="47" fill="#16324F" font-family="system-ui, 'Segoe UI', sans-serif" font-size="14.8" font-weight="500" letter-spacing="-0.35" text-anchor="middle" textLength="71" lengthAdjust="spacingAndGlyphs"><tspan>Rent</tspan><tspan fill="#159A8C">Check</tspan></text>
+  <text x="75.5" y="60" fill="#16324F" font-family="system-ui, 'Segoe UI', sans-serif" font-size="7.2" font-weight="400" text-anchor="middle" textLength="145" lengthAdjust="spacingAndGlyphs">Find your next home. Verify before you pay</text>
+</svg>
