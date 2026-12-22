@@ -1,0 +1,375 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { createApp } from './app.js'
+import { readConfig } from './config.js'
+import { openDatabase } from './db.js'
+
+function createClient(baseUrl) {
+  let cookie = ''
+
+  async function request(pathname, options = {}) {
+    const headers = { ...(options.headers ?? {}) }
+    if (options.body !== undefined && !options.rawBody) {
+      headers['Content-Type'] = 'application/json'
+    }
+    if (cookie) headers.Cookie = cookie
+
+    const response = await fetch(`${baseUrl}${pathname}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.rawBody ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+    })
+
+    const setCookie = response.headers.get('set-cookie')
+    if (setCookie) cookie = setCookie.split(';')[0]
+    const text = await response.text()
+    let body = null
+    if (text) {
+      try {
+        body = JSON.parse(text)
+      } catch {
+        body = text
+      }
+    }
+    return { status: response.status, body, text, headers: response.headers }
+  }
+
+  return request
+}
+
+function futureDate(days = 2) {
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
+test('Phase 1 backend acceptance flow', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-'))
+  const config = readConfig({
+    NODE_ENV: 'test',
+    DATABASE_PATH: path.join(tempDir, 'test.db'),
+    UPLOADS_DIR: path.join(tempDir, 'uploads'),
+    AUTH_SECRET: 'test-secret',
+    EXPOSE_DEV_CODE: 'true',
+  })
+  const db = openDatabase(config.dbPath)
+  const sentCodes = []
+  const emailSender = async ({ to, code }) => {
+    sentCodes.push({ to, code })
+  }
+  const server = http.createServer(createApp({ db, config, emailSender }))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  const request = createClient(baseUrl)
+
+  try {
+    const health = await request('/api/health')
+    assert.equal(health.status, 200)
+
+    const properties = await request('/api/properties?pageSize=100')
+    assert.equal(properties.status, 200)
+    assert.equal(properties.body.total, 7)
+    assert.equal(properties.body.items.length, 7)
+    const duplex = properties.body.items.find((item) => item.category === 'Duplex')
+    assert.ok(duplex?.id)
+    assert.equal(duplex.rent, 2400000)
+
+    const filtered = await request('/api/properties?mode=rent&category=Self%20Contain&furnished=true')
+    assert.equal(filtered.status, 200)
+    assert.equal(filtered.body.total, 3)
+
+    const detail = await request(`/api/properties/${duplex.id}`)
+    assert.equal(detail.status, 200)
+    assert.equal(detail.body.cost_breakdown, null)
+    assert.equal(detail.body.about_sections, null)
+    assert.equal(detail.body.media.length, 1)
+
+    const areas = await request('/api/inspection-areas')
+    assert.equal(areas.status, 200)
+    assert.equal(areas.body.items.length, 6)
+
+    const invalidSignup = await request('/api/auth/register', {
+      method: 'POST',
+      body: { first_name: '', last_name: '', email: 'bad', password: 'short' },
+    })
+    assert.equal(invalidSignup.status, 400)
+    assert.equal(invalidSignup.body.error.code, 'INVALID_INPUT')
+
+    const longPassword = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        first_name: 'Ada',
+        last_name: 'Okafor',
+        email: 'long-password@example.com',
+        password: 'a'.repeat(201),
+      },
+    })
+    assert.equal(longPassword.status, 400)
+    assert.equal(longPassword.body.error.fields.password, 'Use 200 characters or fewer.')
+
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const unknownVerify = await request('/api/auth/verify', {
+        method: 'POST',
+        body: { email: 'unknown@example.com', code: '000000' },
+      })
+      assert.equal(unknownVerify.status, 400)
+    }
+    const throttledVerify = await request('/api/auth/verify', {
+      method: 'POST',
+      body: { email: 'unknown@example.com', code: '000000' },
+    })
+    assert.equal(throttledVerify.status, 429)
+    assert.equal(throttledVerify.body.error.code, 'RATE_LIMITED')
+
+    const firstEmail = 'first@example.com'
+    const register = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        first_name: 'Ada',
+        last_name: 'Okafor',
+        email: firstEmail,
+        password: 'password123',
+      },
+    })
+    assert.equal(register.status, 201)
+    assert.equal(typeof register.body.dev_code, 'string')
+
+    const duplicate = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        first_name: 'Ada',
+        last_name: 'Okafor',
+        email: firstEmail,
+        password: 'password123',
+      },
+    })
+    assert.equal(duplicate.status, 409)
+
+    const beforeVerify = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email: firstEmail, password: 'password123' },
+    })
+    assert.equal(beforeVerify.status, 403)
+    assert.equal(beforeVerify.body.error.code, 'EMAIL_NOT_VERIFIED')
+
+    const wrongCode = await request('/api/auth/verify', {
+      method: 'POST',
+      body: { email: firstEmail, code: '000000' },
+    })
+    assert.equal(wrongCode.status, 400)
+
+    const latestCode = sentCodes.filter((item) => item.to === firstEmail).at(-1).code
+    const verify = await request('/api/auth/verify', {
+      method: 'POST',
+      body: { email: firstEmail, code: latestCode },
+    })
+    assert.equal(verify.status, 200)
+    assert.equal(verify.body.verified, true)
+    assert.equal(verify.body.profile.first_name, 'Ada')
+    assert.equal(verify.body.preferences.inspection_interest, false)
+
+    const me = await request('/api/auth/me')
+    assert.equal(me.status, 200)
+    assert.equal(me.body.user.email, firstEmail)
+
+    const profile = await request('/api/profile', {
+      method: 'PATCH',
+      body: { first_name: 'Adaeze', phone: '08012345678' },
+    })
+    assert.equal(profile.status, 200)
+    assert.equal(profile.body.first_name, 'Adaeze')
+    assert.equal(profile.body.phone, '08012345678')
+
+    const preferences = await request('/api/preferences', {
+      method: 'PATCH',
+      body: { inspection_interest: true, notifications_enabled: true },
+    })
+    assert.equal(preferences.status, 200)
+    assert.deepEqual(preferences.body, {
+      inspection_interest: true,
+      notifications_enabled: true,
+    })
+
+    const avatarBytes = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(8),
+    ])
+    const avatar = await request('/api/profile/avatar', {
+      method: 'POST',
+      rawBody: avatarBytes,
+      headers: { 'Content-Type': 'image/png' },
+    })
+    assert.equal(avatar.status, 200)
+    const avatarFile = await fetch(`${baseUrl}${avatar.body.avatar_url}`)
+    assert.equal(avatarFile.status, 200)
+    assert.equal(avatarFile.headers.get('content-type'), 'image/png')
+
+    const save = await request(`/api/saved-properties/${duplex.id}`, { method: 'POST' })
+    assert.equal(save.status, 201)
+    const saveAgain = await request(`/api/saved-properties/${duplex.id}`, { method: 'POST' })
+    assert.equal(saveAgain.status, 204)
+    const saved = await request('/api/saved-properties')
+    assert.equal(saved.status, 200)
+    assert.equal(saved.body.items.length, 1)
+    assert.equal(saved.body.items[0].id, duplex.id)
+    const unsave = await request(`/api/saved-properties/${duplex.id}`, { method: 'DELETE' })
+    assert.equal(unsave.status, 204)
+
+    const bookingDate = futureDate(2)
+    const month = bookingDate.slice(0, 7)
+    const availability = await request(
+      `/api/inspections/availability?propertyId=${duplex.id}&month=${month}`,
+    )
+    assert.equal(availability.status, 200)
+    const day = availability.body.days.find((item) => item.date === bookingDate)
+    assert.equal(day.slots.length, 6)
+
+    const pastBooking = await request('/api/inspections', {
+      method: 'POST',
+      body: {
+        propertyId: duplex.id,
+        date: '2020-01-01',
+        time: '11:00 AM',
+        areaIds: [1],
+      },
+    })
+    assert.equal(pastBooking.status, 400)
+    assert.equal(pastBooking.body.error.code, 'INVALID_BOOKING_DATE')
+
+    const invalidArea = await request('/api/inspections', {
+      method: 'POST',
+      body: {
+        propertyId: duplex.id,
+        date: bookingDate,
+        time: '11:00 AM',
+        areaIds: [999],
+      },
+    })
+    assert.equal(invalidArea.status, 400)
+    assert.equal(invalidArea.body.error.code, 'INVALID_INSPECTION_AREA')
+
+    const bookingPayload = {
+      propertyId: duplex.id,
+      date: bookingDate,
+      time: '11:00 AM',
+      areaIds: [1, 3],
+    }
+    const firstBooking = await request('/api/inspections', {
+      method: 'POST',
+      body: bookingPayload,
+    })
+    assert.equal(firstBooking.status, 201)
+    assert.equal(firstBooking.body.status, 'upcoming')
+    assert.equal(firstBooking.body.areas.length, 2)
+    assert.equal(firstBooking.body.property.name, detail.body.location)
+
+    const overlappingBooking = await request('/api/inspections', {
+      method: 'POST',
+      body: bookingPayload,
+    })
+    assert.equal(overlappingBooking.status, 201)
+
+    const cancelFirst = await request(`/api/inspections/${firstBooking.body.id}/cancel`, {
+      method: 'POST',
+    })
+    assert.equal(cancelFirst.status, 200)
+    assert.equal(cancelFirst.body.status, 'cancelled')
+    assert.ok(cancelFirst.body.cancelledAt)
+
+    const cancelAgain = await request(`/api/inspections/${firstBooking.body.id}/cancel`, {
+      method: 'POST',
+    })
+    assert.equal(cancelAgain.status, 409)
+
+    const list = await request('/api/inspections')
+    assert.equal(list.status, 200)
+    assert.equal(list.body.items.length, 2)
+    assert.ok(list.body.items.some((item) => item.status === 'cancelled'))
+
+    const detailInspection = await request(`/api/inspections/${firstBooking.body.id}`)
+    assert.equal(detailInspection.status, 200)
+    assert.equal(detailInspection.body.areas.length, 2)
+
+    const secondEmail = 'second@example.com'
+    const secondRegister = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        first_name: 'Bola',
+        last_name: 'Adeyemi',
+        email: secondEmail,
+        password: 'password456',
+      },
+    })
+    assert.equal(secondRegister.status, 201)
+    const secondCode = sentCodes.filter((item) => item.to === secondEmail).at(-1).code
+    const secondVerify = await request('/api/auth/verify', {
+      method: 'POST',
+      body: { email: secondEmail, code: secondCode },
+    })
+    assert.equal(secondVerify.status, 200)
+
+    const secondInspections = await request('/api/inspections')
+    assert.equal(secondInspections.status, 200)
+    assert.equal(secondInspections.body.items.length, 0)
+    const secondSaved = await request('/api/saved-properties')
+    assert.equal(secondSaved.status, 200)
+    assert.equal(secondSaved.body.items.length, 0)
+    const wrongOwner = await request(`/api/inspections/${firstBooking.body.id}`)
+    assert.equal(wrongOwner.status, 403)
+
+    const logout = await request('/api/auth/logout', { method: 'POST' })
+    assert.equal(logout.status, 204)
+    const afterLogout = await request('/api/auth/me')
+    assert.equal(afterLogout.status, 401)
+    const savedAfterLogout = await request('/api/saved-properties')
+    assert.equal(savedAfterLogout.status, 401)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+    db.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('Registration rolls back when the verification email cannot be sent', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-email-'))
+  const config = readConfig({
+    NODE_ENV: 'test',
+    DATABASE_PATH: path.join(tempDir, 'test.db'),
+    UPLOADS_DIR: path.join(tempDir, 'uploads'),
+    AUTH_SECRET: 'test-secret',
+    EXPOSE_DEV_CODE: 'true',
+  })
+  const db = openDatabase(config.dbPath)
+  const emailSender = async () => {
+    throw new Error('Email service is down')
+  }
+  const server = http.createServer(createApp({ db, config, emailSender }))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  const request = createClient(baseUrl)
+
+  try {
+    const register = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        first_name: 'Ada',
+        last_name: 'Okafor',
+        email: 'retry@example.com',
+        password: 'password123',
+      },
+    })
+    assert.equal(register.status, 502)
+    assert.equal(register.body.error.code, 'EMAIL_SEND_FAILED')
+
+    const userCount = db.prepare('SELECT COUNT(*) AS count FROM users').get().count
+    assert.equal(userCount, 0)
+    const codeCount = db.prepare('SELECT COUNT(*) AS count FROM email_verification_codes').get().count
+    assert.equal(codeCount, 0)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+    db.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
