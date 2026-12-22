@@ -106,7 +106,7 @@ API server (REST, proposed)
   - Notification preference module
   |            |                 |
   v            v                 v
-Primary DB   Object storage    Email sender (for verification code)
+Primary DB   Object storage    Email sender (verification and reset codes)
              (images, media)
 ```
 
@@ -131,7 +131,8 @@ Rules for the target design:
 | Feature | Today | Target for this design | Status |
 |---|---|---|---|
 | Email + password signup, login, verify code, logout | Fake flow, local screen state | Real accounts, hashed passwords, session, email verification code | Proposed backend |
-| Forgot password, Google and Apple login | Buttons with no handlers | Not in this release. Keep buttons disabled or hidden until approved. | Not in current scope |
+| Password reset | "Forgot Password?" button with no handler | Real reset by email code, with reset screens | Done (2026-12-22) |
+| Google and Apple login | Buttons with no handlers | Not in this release. Keep buttons disabled or hidden until approved. | Not in current scope |
 | Profile view | Static "Peter Pen" | Read real user name, email, avatar; edit name and phone; avatar upload | Proposed backend |
 | Profile settings, security, help, terms | Placeholder notices | Keep as placeholders | Not in current scope |
 | Listing browse and filters | Works on 7 static listings | Server search with the same filters and paging | Proposed backend |
@@ -502,15 +503,19 @@ returns only the signed-in user's records.
 | POST | `/auth/register` | first_name, last_name, email, password | 201 user summary; sends verification code by email |
 | POST | `/auth/verify` | email, code (6 digits) | 200 verified; starts session |
 | POST | `/auth/resend-code` | email | 204 |
+| POST | `/auth/forgot-password` | email | 204; sends a 6-digit reset code if the account exists |
+| POST | `/auth/reset-password` | email, code (6 digits), password | 200; sets the new password and revokes all sessions |
 | POST | `/auth/login` | email, password | 200 session + user + profile |
 | POST | `/auth/logout` | — | 204; revoke session |
 | GET | `/auth/me` | — | 200 user + profile + preferences, or 401 |
 
-Verification uses a 6-digit code sent by email to the address used at signup
-(Section 11.1). Phone verification is not in this release.
+Verification and password reset use a 6-digit code sent by email to the address
+used at signup (Section 11.1). Codes are kept apart by purpose: a signup code
+cannot reset a password, and a reset code cannot verify an email. Phone
+verification is not in this release.
 
-Forgot password and social login endpoints are **not in this release** because
-the matching UI is not built.
+Social login endpoints are **not in this release** because the matching UI is
+not built.
 
 ### 6.2 Profile and preferences
 
@@ -651,9 +656,10 @@ backend:
    While a listing has no real data, show "Not provided" in the Cost Breakdown
    and About tabs. Do not show the sample values as listing data.
 7. Generate inspection ids on the server. Remove `booking-${Date.now()}`.
-8. Disable or hide the social login buttons, "Forgot Password", "Contact an
-   Agent" (currently labelled "Contact an Inspector"), and "Make a Request"
-   until their features are approved. Do not leave dead buttons that look real.
+8. Disable or hide the social login buttons, "Contact an Agent" (currently
+   labelled "Contact an Inspector"), and "Make a Request" until their features
+   are approved. Do not leave dead buttons that look real. The "Forgot
+   Password?" button now opens the password reset flow.
 9. Add basic form validation on signup and login (required fields, email
    format, password rule, confirm password match).
 10. Unify the three bottom navigation components and repeated icon maps during
@@ -728,8 +734,9 @@ Phase 1 build notes (2026-12-22):
 
 - The API runs on Node.js and stores Phase 1 data in SQLite. Switch to the
   production database provider before release if needed.
-- Verification codes go by email through Resend when `RESEND_API_KEY` is set.
-  In development, the API prints the code in its log.
+- Verification and password reset codes go by email through Resend when
+  `RESEND_API_KEY` is set. In development, the API prints the code in its log.
+- A password reset revokes all open sessions for the account.
 - Avatar files are saved on the server under `server/uploads`. Phase 2 moves
   listing media and avatars to object storage.
 - Demo inspections are not seeded, so every real account starts with no
@@ -758,9 +765,9 @@ Phase 1 build notes (2026-12-22):
 3. Admin tools.
 
 ### Outside this roadmap
-Reviews, ratings, payments, physical inspections, messaging, requests, password
-reset, and social login. Add them only after a product decision and a new
-revision of this document.
+Reviews, ratings, payments, physical inspections, messaging, requests, and
+social login. Add them only after a product decision and a new revision of this
+document. Password reset was approved on 2026-12-22 and is built.
 
 ---
 

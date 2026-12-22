@@ -24,10 +24,11 @@ npm run dev
 
 Vite runs on port 3000 and sends `/api` requests to the API on port 4000.
 
-In development, the API prints email verification codes in its terminal:
+In development, the API prints email verification and password reset codes in its terminal:
 
 ```text
 [email:dev] Verification code for name@example.com: 123456
+[email:dev] Password reset code for name@example.com: 654321
 ```
 
 ## Production build
@@ -50,7 +51,7 @@ Copy values into your shell or a local `.env` file. The API scripts read `.env` 
 | `DATABASE_PATH` | SQLite file path. Default: `server/data/rentcheck.db`. |
 | `UPLOADS_DIR` | Avatar upload folder. Default: `server/uploads`. |
 | `AUTH_SECRET` | Secret used to hash verification codes. Required in production. |
-| `RESEND_API_KEY` | Resend API key for real verification emails. Without it, codes print in the API log. |
+| `RESEND_API_KEY` | Resend API key for real verification and password reset emails. Without it, codes print in the API log. |
 | `EMAIL_FROM` | Sender address for Resend. |
 | `FRONTEND_ORIGIN` | Comma-separated allowed browser origins for API calls in development. |
 | `SESSION_DAYS` | Session lifetime in days. Default: `30`. |
@@ -65,4 +66,4 @@ npm run test:server
 npm run build
 ```
 
-`npm run test:server` runs the Phase 1 API flow against a temporary database. It covers signup, email verification, login, profile, preferences, avatar upload, saved properties, booking with areas, overlapping bookings, cancel, ownership checks, and logout.
+`npm run test:server` runs the Phase 1 API flow against a temporary database. It covers signup, email verification, login, password reset, profile, preferences, avatar upload, saved properties, booking with areas, overlapping bookings, cancel, ownership checks, and logout.

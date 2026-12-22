@@ -42,6 +42,8 @@ const routes = [
   route('POST', '/api/auth/register', auth.register, { body: 'json' }),
   route('POST', '/api/auth/verify', auth.verifyEmail, { body: 'json' }),
   route('POST', '/api/auth/resend-code', auth.resendCode, { body: 'json' }),
+  route('POST', '/api/auth/forgot-password', auth.forgotPassword, { body: 'json' }),
+  route('POST', '/api/auth/reset-password', auth.resetPassword, { body: 'json' }),
   route('POST', '/api/auth/login', auth.login, { body: 'json' }),
   route('POST', '/api/auth/logout', auth.logout),
   route('GET', '/api/auth/me', auth.me),
@@ -114,6 +116,8 @@ export function createApp({ db, config, emailSender }) {
   const limiters = {
     register: createRateLimiter({ windowMs: 60 * 60 * 1000, max: 20 }),
     resendCode: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 }),
+    forgotPassword: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 }),
+    resetPassword: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 }),
     verify: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 }),
     login: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }),
   }

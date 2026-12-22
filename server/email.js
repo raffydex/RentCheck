@@ -1,6 +1,19 @@
 export function createEmailSender(config, logger = console) {
-  return async function sendVerificationEmail({ to, code }) {
+  return async function sendAuthCodeEmail({ to, code, purpose = 'verify' }) {
+    const isReset = purpose === 'reset'
+    const minutes = config.verificationCodeTtlMinutes
+
     if (config.resendApiKey) {
+      const subject = isReset
+        ? 'Reset your RentCheck password'
+        : 'Your RentCheck verification code'
+      const text = isReset
+        ? `Your RentCheck password reset code is ${code}. It expires in ${minutes} minutes. If you did not ask for a password reset, ignore this email.`
+        : `Your RentCheck verification code is ${code}. It expires in ${minutes} minutes.`
+      const html = isReset
+        ? `<p>Your RentCheck password reset code is <strong>${code}</strong>.</p><p>It expires in ${minutes} minutes. If you did not ask for a password reset, ignore this email.</p>`
+        : `<p>Your RentCheck verification code is <strong>${code}</strong>.</p><p>It expires in ${minutes} minutes.</p>`
+
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -10,9 +23,9 @@ export function createEmailSender(config, logger = console) {
         body: JSON.stringify({
           from: config.emailFrom,
           to: [to],
-          subject: 'Your RentCheck verification code',
-          text: `Your RentCheck verification code is ${code}. It expires in ${config.verificationCodeTtlMinutes} minutes.`,
-          html: `<p>Your RentCheck verification code is <strong>${code}</strong>.</p><p>It expires in ${config.verificationCodeTtlMinutes} minutes.</p>`,
+          subject,
+          text,
+          html,
         }),
       })
 
@@ -23,6 +36,7 @@ export function createEmailSender(config, logger = console) {
       return
     }
 
-    logger.info(`[email:dev] Verification code for ${to}: ${code}`)
+    const label = isReset ? 'Password reset' : 'Verification'
+    logger.info(`[email:dev] ${label} code for ${to}: ${code}`)
   }
 }

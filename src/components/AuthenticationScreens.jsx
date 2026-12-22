@@ -68,7 +68,7 @@ function AppleIcon() {
   )
 }
 
-function InputField({
+export function InputField({
   id,
   label,
   placeholder,
@@ -149,7 +149,7 @@ function AuthDivider({ children }) {
   )
 }
 
-function AuthLayout({ title, description, children, variant }) {
+export function AuthLayout({ title, description, children, variant }) {
   return (
     <main className={`rc-mobile-canvas rc-auth-screen rc-auth-screen--${variant}`}>
       <header className="rc-auth-header">
@@ -163,7 +163,7 @@ function AuthLayout({ title, description, children, variant }) {
   )
 }
 
-export function LoginScreen({ onNavigate, onAuthenticated }) {
+export function LoginScreen({ onNavigate, onAuthenticated, notice = '' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState({})
@@ -226,8 +226,7 @@ export function LoginScreen({ onNavigate, onAuthenticated }) {
           <button
             className="rc-text-link"
             type="button"
-            title="Not available yet"
-            disabled
+            onClick={() => onNavigate('forgot-password')}
           >
             Forgot Password?
           </button>
@@ -235,6 +234,11 @@ export function LoginScreen({ onNavigate, onAuthenticated }) {
         {formError && (
           <p className="rc-auth-error" role="alert">
             {formError}
+          </p>
+        )}
+        {notice && (
+          <p className="rc-auth-status" role="status">
+            {notice}
           </p>
         )}
         <button
@@ -398,20 +402,15 @@ export function CreateAccountScreen({ onNavigate, onRegistered }) {
   )
 }
 
-export function VerificationScreen({ onNavigate, onVerified, email }) {
-  const [verificationCode, setVerificationCode] = useState(Array(6).fill(''))
-  const [formError, setFormError] = useState('')
-  const [status, setStatus] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [resending, setResending] = useState(false)
+export function VerificationCodeInput({ value, onChange, onInput, label }) {
   const codeInputRefs = useRef([])
 
-  function handleCodeChange(index, value) {
-    const digit = value.replace(/\D/g, '').slice(-1)
-    const nextCode = [...verificationCode]
+  function handleCodeChange(index, inputValue) {
+    const digit = inputValue.replace(/\D/g, '').slice(-1)
+    const nextCode = [...value]
     nextCode[index] = digit
-    setVerificationCode(nextCode)
-    setFormError('')
+    onChange(nextCode)
+    onInput()
 
     if (digit && index < codeInputRefs.current.length - 1) {
       codeInputRefs.current[index + 1]?.focus()
@@ -429,24 +428,52 @@ export function VerificationScreen({ onNavigate, onVerified, email }) {
     }
 
     event.preventDefault()
-    const nextCode = [...verificationCode]
+    const nextCode = [...value]
     digits.split('').forEach((digit, offset) => {
       nextCode[index + offset] = digit
     })
-    setVerificationCode(nextCode)
-    setFormError('')
+    onChange(nextCode)
+    onInput()
     codeInputRefs.current[Math.min(index + digits.length, 5)]?.focus()
   }
 
   function handleCodeKeyDown(index, event) {
-    if (
-      event.key === 'Backspace' &&
-      !verificationCode[index] &&
-      index > 0
-    ) {
+    if (event.key === 'Backspace' && !value[index] && index > 0) {
       codeInputRefs.current[index - 1]?.focus()
     }
   }
+
+  return (
+    <div className="rc-verification-code" role="group" aria-label={label}>
+      {value.map((digit, index) => (
+        <input
+          key={index}
+          ref={(element) => {
+            codeInputRefs.current[index] = element
+          }}
+          type="text"
+          inputMode="numeric"
+          autoComplete={index === 0 ? 'one-time-code' : 'off'}
+          pattern="[0-9]"
+          maxLength={1}
+          required
+          aria-label={`Digit ${index + 1} of 6`}
+          value={digit}
+          onChange={(event) => handleCodeChange(index, event.target.value)}
+          onPaste={(event) => handleCodePaste(index, event)}
+          onKeyDown={(event) => handleCodeKeyDown(index, event)}
+        />
+      ))}
+    </div>
+  )
+}
+
+export function VerificationScreen({ onNavigate, onVerified, email }) {
+  const [verificationCode, setVerificationCode] = useState(Array(6).fill(''))
+  const [formError, setFormError] = useState('')
+  const [status, setStatus] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [resending, setResending] = useState(false)
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -500,27 +527,12 @@ export function VerificationScreen({ onNavigate, onVerified, email }) {
       variant="verification"
     >
       <form className="rc-auth-form rc-verification-form" onSubmit={handleSubmit} noValidate>
-        <div className="rc-verification-code" role="group" aria-label="6-digit verification code">
-          {verificationCode.map((digit, index) => (
-            <input
-              key={index}
-              ref={(element) => {
-                codeInputRefs.current[index] = element
-              }}
-              type="text"
-              inputMode="numeric"
-              autoComplete={index === 0 ? 'one-time-code' : 'off'}
-              pattern="[0-9]"
-              maxLength={1}
-              required
-              aria-label={`Digit ${index + 1} of 6`}
-              value={digit}
-              onChange={(event) => handleCodeChange(index, event.target.value)}
-              onPaste={(event) => handleCodePaste(index, event)}
-              onKeyDown={(event) => handleCodeKeyDown(index, event)}
-            />
-          ))}
-        </div>
+        <VerificationCodeInput
+          label="6-digit verification code"
+          value={verificationCode}
+          onChange={setVerificationCode}
+          onInput={() => setFormError('')}
+        />
         {formError && (
           <p className="rc-auth-error" role="alert">
             {formError}

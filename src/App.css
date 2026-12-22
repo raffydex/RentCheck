@@ -546,16 +546,19 @@
   margin-top: 0;
 }
 
-.rc-auth-screen--verification .rc-auth-panel {
+.rc-auth-screen--verification .rc-auth-panel,
+.rc-auth-screen--reset-password .rc-auth-panel {
   padding-top: 1.5rem;
 }
 
-.rc-auth-screen--verification .rc-auth-header {
+.rc-auth-screen--verification .rc-auth-header,
+.rc-auth-screen--reset-password .rc-auth-header {
   flex-basis: 25.6%;
   padding: 0 1rem 1.9375rem;
 }
 
-.rc-auth-screen--verification .rc-auth-header p {
+.rc-auth-screen--verification .rc-auth-header p,
+.rc-auth-screen--reset-password .rc-auth-header p {
   margin-top: 0.3125rem;
 }
 
@@ -589,7 +592,8 @@
   outline-offset: 2px;
 }
 
-.rc-auth-screen--verification .rc-auth-submit {
+.rc-auth-screen--verification .rc-auth-submit,
+.rc-auth-screen--reset-password .rc-auth-submit {
   min-height: 3.125rem;
   margin-top: 0;
 }
@@ -959,7 +963,8 @@
 
   .rc-auth-header,
   .rc-auth-screen--signup .rc-auth-header,
-  .rc-auth-screen--verification .rc-auth-header {
+  .rc-auth-screen--verification .rc-auth-header,
+  .rc-auth-screen--reset-password .rc-auth-header {
     min-height: 0;
     flex-basis: auto;
     justify-content: center;
@@ -977,12 +982,14 @@
     line-height: 1.4;
   }
 
-  .rc-auth-screen--verification .rc-auth-header p {
+  .rc-auth-screen--verification .rc-auth-header p,
+  .rc-auth-screen--reset-password .rc-auth-header p {
     margin-top: var(--rc-space-2);
   }
 
   .rc-auth-panel,
   .rc-auth-screen--verification .rc-auth-panel,
+  .rc-auth-screen--reset-password .rc-auth-panel,
   .rc-auth-screen--signup .rc-auth-panel {
     display: flex;
     flex-direction: column;

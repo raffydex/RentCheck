@@ -332,6 +332,128 @@ test('Phase 1 backend acceptance flow', async () => {
   }
 })
 
+test('Password reset flow sends a reset code and replaces the password', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-reset-'))
+  const config = readConfig({
+    NODE_ENV: 'test',
+    DATABASE_PATH: path.join(tempDir, 'test.db'),
+    UPLOADS_DIR: path.join(tempDir, 'uploads'),
+    AUTH_SECRET: 'test-secret',
+    EXPOSE_DEV_CODE: 'true',
+  })
+  const db = openDatabase(config.dbPath)
+  const sentEmails = []
+  let failEmail = false
+  const emailSender = async (message) => {
+    if (failEmail) throw new Error('Email service is down')
+    sentEmails.push(message)
+  }
+  const server = http.createServer(createApp({ db, config, emailSender }))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  const request = createClient(baseUrl)
+
+  try {
+    const email = 'reset@example.com'
+    const register = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        first_name: 'Ada',
+        last_name: 'Okafor',
+        email,
+        password: 'oldpassword1',
+      },
+    })
+    assert.equal(register.status, 201)
+    const signupCode = sentEmails.filter((item) => item.to === email).at(-1).code
+    const verify = await request('/api/auth/verify', {
+      method: 'POST',
+      body: { email, code: signupCode },
+    })
+    assert.equal(verify.status, 200)
+
+    const invalidForgot = await request('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email: 'bad' },
+    })
+    assert.equal(invalidForgot.status, 400)
+
+    const unknownForgot = await request('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email: 'nobody@example.com' },
+    })
+    assert.equal(unknownForgot.status, 204)
+    assert.equal(sentEmails.some((item) => item.to === 'nobody@example.com'), false)
+
+    const forgot = await request('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+    })
+    assert.equal(forgot.status, 204)
+    const resetMessage = sentEmails.filter((item) => item.to === email).at(-1)
+    assert.equal(resetMessage.purpose, 'reset')
+    const resetCode = resetMessage.code
+
+    failEmail = true
+    const failedResend = await request('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+    })
+    assert.equal(failedResend.status, 502)
+    assert.equal(failedResend.body.error.code, 'EMAIL_SEND_FAILED')
+    failEmail = false
+
+    const wrongResetCode = resetCode === '000000' ? '000001' : '000000'
+    const wrongCode = await request('/api/auth/reset-password', {
+      method: 'POST',
+      body: { email, code: wrongResetCode, password: 'newpassword1' },
+    })
+    assert.equal(wrongCode.status, 400)
+    assert.equal(wrongCode.body.error.code, 'INVALID_CODE')
+
+    const shortPassword = await request('/api/auth/reset-password', {
+      method: 'POST',
+      body: { email, code: resetCode, password: 'short' },
+    })
+    assert.equal(shortPassword.status, 400)
+    assert.equal(shortPassword.body.error.code, 'INVALID_INPUT')
+
+    const reset = await request('/api/auth/reset-password', {
+      method: 'POST',
+      body: { email, code: resetCode, password: 'newpassword1' },
+    })
+    assert.equal(reset.status, 200)
+    assert.equal(reset.body.reset, true)
+
+    const reusedCode = await request('/api/auth/reset-password', {
+      method: 'POST',
+      body: { email, code: resetCode, password: 'anotherpassword1' },
+    })
+    assert.equal(reusedCode.status, 400)
+    assert.equal(reusedCode.body.error.code, 'CODE_EXPIRED')
+
+    const oldSession = await request('/api/auth/me')
+    assert.equal(oldSession.status, 401)
+
+    const oldPasswordLogin = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email, password: 'oldpassword1' },
+    })
+    assert.equal(oldPasswordLogin.status, 401)
+
+    const newPasswordLogin = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email, password: 'newpassword1' },
+    })
+    assert.equal(newPasswordLogin.status, 200)
+    assert.equal(newPasswordLogin.body.user.email, email)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+    db.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
 test('Registration rolls back when the verification email cannot be sent', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-email-'))
   const config = readConfig({

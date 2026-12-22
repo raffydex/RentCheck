@@ -26,6 +26,20 @@ export function resendEmailCode(email) {
   })
 }
 
+export function requestPasswordReset(email) {
+  return apiRequest('/auth/forgot-password', {
+    method: 'POST',
+    body: { email },
+  })
+}
+
+export function resetPassword({ email, code, password }) {
+  return apiRequest('/auth/reset-password', {
+    method: 'POST',
+    body: { email, code, password },
+  })
+}
+
 export function loginAccount({ email, password }) {
   return apiRequest('/auth/login', {
     method: 'POST',

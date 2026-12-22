@@ -37,34 +37,73 @@ function checkRateLimit(ctx, limiter, key) {
   }
 }
 
-async function issueVerificationCode(ctx, userId, email) {
-  const code = generateVerificationCode()
-  const now = new Date()
-  const expiresAt = addMinutes(now, ctx.config.verificationCodeTtlMinutes)
-  const codeHash = hashVerificationCode(
+function codeHashFor(ctx, userId, code) {
+  return hashVerificationCode(
     ctx.config.authSecret || 'rentcheck-development-code-secret',
     userId,
     code,
   )
+}
 
-  await ctx.emailSender({ to: email, code })
+async function issueVerificationCode(ctx, userId, email, purpose = 'verify') {
+  const code = generateVerificationCode()
+  const now = new Date()
+  const expiresAt = addMinutes(now, ctx.config.verificationCodeTtlMinutes)
+  const codeHash = codeHashFor(ctx, userId, code)
+
+  await ctx.emailSender({ to: email, code, purpose })
   ctx.db.exec('BEGIN')
   try {
     ctx.db.prepare(`
       UPDATE email_verification_codes
       SET consumed_at = ?
-      WHERE user_id = ? AND consumed_at IS NULL
-    `).run(now.toISOString(), userId)
+      WHERE user_id = ? AND purpose = ? AND consumed_at IS NULL
+    `).run(now.toISOString(), userId, purpose)
     ctx.db.prepare(`
-      INSERT INTO email_verification_codes (id, user_id, code_hash, expires_at, attempts, created_at)
-      VALUES (?, ?, ?, ?, 0, ?)
-    `).run(randomUUID(), userId, codeHash, expiresAt.toISOString(), now.toISOString())
+      INSERT INTO email_verification_codes (id, user_id, purpose, code_hash, expires_at, attempts, created_at)
+      VALUES (?, ?, ?, ?, ?, 0, ?)
+    `).run(randomUUID(), userId, purpose, codeHash, expiresAt.toISOString(), now.toISOString())
     ctx.db.exec('COMMIT')
   } catch (error) {
     ctx.db.exec('ROLLBACK')
     throw error
   }
   return code
+}
+
+function getActiveCode(db, userId, purpose) {
+  return db.prepare(`
+    SELECT * FROM email_verification_codes
+    WHERE user_id = ? AND purpose = ? AND consumed_at IS NULL
+    ORDER BY created_at DESC
+    LIMIT 1
+  `).get(userId, purpose)
+}
+
+function checkActiveCode(ctx, user, purpose, code) {
+  const now = new Date()
+  const record = getActiveCode(ctx.db, user.id, purpose)
+  if (!record || record.expires_at <= now.toISOString()) {
+    throw new ApiError(400, 'CODE_EXPIRED', 'This code has expired. Ask for a new code.', {
+      code: 'This code has expired.',
+    })
+  }
+  if (record.attempts >= ctx.config.verificationMaxAttempts) {
+    throw new ApiError(429, 'TOO_MANY_ATTEMPTS', 'Too many wrong codes. Ask for a new code.', {
+      code: 'Ask for a new code.',
+    })
+  }
+
+  const expectedHash = codeHashFor(ctx, user.id, code)
+  if (!safeHashEquals(expectedHash, record.code_hash)) {
+    ctx.db.prepare(`
+      UPDATE email_verification_codes SET attempts = attempts + 1 WHERE id = ?
+    `).run(record.id)
+    throw new ApiError(400, 'INVALID_CODE', 'The code is not valid. Try again.', {
+      code: 'Check the code and try again.',
+    })
+  }
+  return now
 }
 
 export async function register(ctx) {
@@ -160,47 +199,14 @@ export async function verifyEmail(ctx) {
     throw new ApiError(409, 'ALREADY_VERIFIED', 'This email address is already verified.')
   }
 
-  const now = new Date()
-  const record = ctx.db.prepare(`
-    SELECT * FROM email_verification_codes
-    WHERE user_id = ? AND consumed_at IS NULL
-    ORDER BY created_at DESC
-    LIMIT 1
-  `).get(user.id)
-
-  if (!record || record.expires_at <= now.toISOString()) {
-    throw new ApiError(400, 'CODE_EXPIRED', 'This code has expired. Ask for a new code.', {
-      code: 'This code has expired.',
-    })
-  }
-  if (record.attempts >= ctx.config.verificationMaxAttempts) {
-    throw new ApiError(429, 'TOO_MANY_ATTEMPTS', 'Too many wrong codes. Ask for a new code.', {
-      code: 'Ask for a new code.',
-    })
-  }
-
-  const expectedHash = hashVerificationCode(
-    ctx.config.authSecret || 'rentcheck-development-code-secret',
-    user.id,
-    code,
-  )
-  if (!safeHashEquals(expectedHash, record.code_hash)) {
-    ctx.db.prepare(`
-      UPDATE email_verification_codes SET attempts = attempts + 1 WHERE id = ?
-    `).run(record.id)
-    throw new ApiError(400, 'INVALID_CODE', 'The code is not valid. Try again.', {
-      code: 'Check the code and try again.',
-    })
-  }
-
-  const nowIso = now.toISOString()
+  const nowIso = checkActiveCode(ctx, user, 'verify', code).toISOString()
   ctx.db.prepare(`
     UPDATE users SET email_verified_at = ?, updated_at = ? WHERE id = ?
   `).run(nowIso, nowIso, user.id)
   ctx.db.prepare(`
     UPDATE email_verification_codes
     SET consumed_at = ?
-    WHERE user_id = ? AND consumed_at IS NULL
+    WHERE user_id = ? AND purpose = 'verify' AND consumed_at IS NULL
   `).run(nowIso, user.id)
 
   const session = createSession(ctx.db, ctx.config, user.id)
@@ -232,6 +238,88 @@ export async function resendCode(ctx) {
   }
 
   sendNoContent(ctx.res)
+}
+
+export async function forgotPassword(ctx) {
+  const email = normalizeEmail(ctx.body.email)
+  if (!isValidEmail(email)) {
+    throw new ApiError(400, 'INVALID_INPUT', 'Enter a valid email address.', {
+      email: 'Enter a valid email address.',
+    })
+  }
+
+  checkRateLimit(ctx, ctx.limiters.forgotPassword, `${email}:${ctx.clientAddress}`)
+
+  const user = ctx.db.prepare(`
+    SELECT id, email FROM users
+    WHERE email = ? AND status = 'active' AND email_verified_at IS NOT NULL
+  `).get(email)
+  if (user) {
+    try {
+      await issueVerificationCode(ctx, user.id, user.email, 'reset')
+    } catch (error) {
+      console.error('Unable to send password reset email:', error)
+      throw new ApiError(502, 'EMAIL_SEND_FAILED', 'We could not send the reset email. Try again later.')
+    }
+  }
+
+  sendNoContent(ctx.res)
+}
+
+export async function resetPassword(ctx) {
+  const email = normalizeEmail(ctx.body.email)
+  const code = typeof ctx.body.code === 'string' ? ctx.body.code.trim() : ''
+  const password = typeof ctx.body.password === 'string' ? ctx.body.password : ''
+
+  const fields = {}
+  if (!isValidEmail(email)) fields.email = 'Enter a valid email address.'
+  if (!/^\d{6}$/.test(code)) fields.code = 'Enter all 6 digits.'
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    fields.password = `Use ${PASSWORD_MAX_LENGTH} characters or fewer.`
+  } else if (password.length < ctx.config.passwordMinLength) {
+    fields.password = `Use at least ${ctx.config.passwordMinLength} characters.`
+  }
+  if (Object.keys(fields).length > 0) {
+    throw new ApiError(400, 'INVALID_INPUT', 'Check the reset details.', fields)
+  }
+
+  checkRateLimit(ctx, ctx.limiters.resetPassword, `${email}:${ctx.clientAddress}`)
+
+  const user = ctx.db.prepare(`
+    SELECT * FROM users WHERE email = ? AND status = 'active'
+  `).get(email)
+  if (!user) {
+    throw new ApiError(400, 'INVALID_CODE', 'The code is not valid. Try again.', {
+      code: 'Check the code and try again.',
+    })
+  }
+
+  const nowIso = checkActiveCode(ctx, user, 'reset', code).toISOString()
+  const passwordHash = await hashPassword(password)
+  ctx.db.exec('BEGIN')
+  try {
+    ctx.db.prepare(`
+      UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?
+    `).run(passwordHash, nowIso, user.id)
+    ctx.db.prepare(`
+      UPDATE email_verification_codes
+      SET consumed_at = ?
+      WHERE user_id = ? AND purpose = 'reset' AND consumed_at IS NULL
+    `).run(nowIso, user.id)
+    ctx.db.prepare(`
+      UPDATE sessions SET revoked_at = ?
+      WHERE user_id = ? AND revoked_at IS NULL
+    `).run(nowIso, user.id)
+    ctx.db.exec('COMMIT')
+  } catch (error) {
+    ctx.db.exec('ROLLBACK')
+    throw error
+  }
+
+  sendJson(ctx.res, 200, {
+    reset: true,
+    message: 'Your password has been reset. Log in with your new password.',
+  })
 }
 
 export async function login(ctx) {

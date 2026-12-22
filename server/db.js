@@ -48,8 +48,16 @@ export function openDatabase(dbPath) {
     db.exec('PRAGMA journal_mode = WAL')
   }
   db.exec(fs.readFileSync(schemaPath, 'utf8'))
+  ensureSchemaMigrations(db)
   seedDatabase(db)
   return db
+}
+
+function ensureSchemaMigrations(db) {
+  const codeColumns = db.prepare('PRAGMA table_info(email_verification_codes)').all()
+  if (!codeColumns.some((column) => column.name === 'purpose')) {
+    db.exec("ALTER TABLE email_verification_codes ADD COLUMN purpose TEXT NOT NULL DEFAULT 'verify'")
+  }
 }
 
 export function seedDatabase(db) {

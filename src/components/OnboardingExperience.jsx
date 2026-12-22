@@ -13,6 +13,7 @@ import AuthenticatedAppShell from './AuthenticatedAppShell.jsx'
 import HomeScreen from './HomeScreen.jsx'
 import LiveVirtualInspectionScreen from './LiveVirtualInspectionScreen.jsx'
 import MyInspectionsScreen from './MyInspectionsScreen.jsx'
+import { ForgotPasswordScreen, ResetPasswordScreen } from './PasswordResetScreens.jsx'
 import ProfileScreen from './ProfileScreen.jsx'
 import PropertyDetailsScreen from './PropertyDetailsScreen.jsx'
 import { getCurrentSession, logoutAccount } from '../api/auth.js'
@@ -210,6 +211,8 @@ function OnboardingExperience() {
   const [activeListingMode, setActiveListingMode] = useState('Rent')
   const [sessionData, setSessionData] = useState(null)
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState('')
+  const [pendingResetEmail, setPendingResetEmail] = useState('')
+  const [loginNotice, setLoginNotice] = useState('')
   const splashDoneRef = useRef(false)
   const sessionStatusRef = useRef('checking')
   const isFixedScreen = [
@@ -217,6 +220,8 @@ function OnboardingExperience() {
     'onboarding',
     'login',
     'create-account',
+    'forgot-password',
+    'reset-password',
     'verification',
     'success',
     'inspections',
@@ -302,6 +307,7 @@ function OnboardingExperience() {
     setSessionData(session)
     sessionStatusRef.current = 'authed'
     setPendingVerificationEmail('')
+    setLoginNotice('')
     setActiveInspectionTab('upcoming')
     setActiveScreen('home')
   }
@@ -485,7 +491,32 @@ function OnboardingExperience() {
         onNavigate={setActiveScreen}
       />
     ) : activeScreen === 'login' ? (
-      <LoginScreen onNavigate={setActiveScreen} onAuthenticated={handleAuthenticated} />
+      <LoginScreen
+        notice={loginNotice}
+        onNavigate={(screen) => {
+          setLoginNotice('')
+          setActiveScreen(screen)
+        }}
+        onAuthenticated={handleAuthenticated}
+      />
+    ) : activeScreen === 'forgot-password' ? (
+      <ForgotPasswordScreen
+        onNavigate={setActiveScreen}
+        onCodeSent={(email) => {
+          setPendingResetEmail(email)
+          setActiveScreen('reset-password')
+        }}
+      />
+    ) : activeScreen === 'reset-password' ? (
+      <ResetPasswordScreen
+        email={pendingResetEmail}
+        onNavigate={setActiveScreen}
+        onReset={() => {
+          setPendingResetEmail('')
+          setLoginNotice('Your password was reset. Log in with your new password.')
+          setActiveScreen('login')
+        }}
+      />
     ) : activeScreen === 'verification' ? (
       <VerificationScreen
         email={pendingVerificationEmail}
