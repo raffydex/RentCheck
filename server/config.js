@@ -9,6 +9,13 @@ function readPositiveInteger(value, fallback) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 
+function readTrustedProxyHops(value) {
+  if (value === 'true') return 1
+  if (!value || !/^\d+$/.test(value)) return 0
+  const hops = Number.parseInt(value, 10)
+  return hops > 0 ? hops : 0
+}
+
 export function readConfig(env = process.env) {
   const nodeEnv = env.NODE_ENV ?? 'development'
   const isProduction = nodeEnv === 'production'
@@ -28,6 +35,7 @@ export function readConfig(env = process.env) {
     sessionCookieName: env.SESSION_COOKIE_NAME ?? 'rc_session',
     sessionDays: readPositiveInteger(env.SESSION_DAYS, 30),
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : isProduction,
+    trustProxy: readTrustedProxyHops(env.TRUST_PROXY),
     passwordMinLength: readPositiveInteger(env.PASSWORD_MIN_LENGTH, 8),
     verificationCodeTtlMinutes: readPositiveInteger(env.VERIFICATION_CODE_TTL_MINUTES, 10),
     verificationMaxAttempts: readPositiveInteger(env.VERIFICATION_MAX_ATTEMPTS, 5),

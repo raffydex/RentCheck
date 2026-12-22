@@ -644,6 +644,87 @@ test('Inspection lifecycle moves bookings to ongoing and completed', async () =>
   }
 })
 
+test('Rate limiting reads the client address from the trusted proxy chain', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-proxy-'))
+  const servers = []
+  const startServer = async (name, trustProxy) => {
+    const config = readConfig({
+      NODE_ENV: 'test',
+      DATABASE_PATH: path.join(tempDir, `${name}.db`),
+      UPLOADS_DIR: path.join(tempDir, 'uploads'),
+      AUTH_SECRET: 'test-secret',
+      EXPOSE_DEV_CODE: 'true',
+      TRUST_PROXY: trustProxy,
+    })
+    const db = openDatabase(config.dbPath)
+    const server = http.createServer(createApp({ db, config, emailSender: async () => {} }))
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const entry = {
+      request: createClient(`http://127.0.0.1:${server.address().port}`),
+      close: async () => {
+        await new Promise((resolve) => server.close(resolve))
+        db.close()
+      },
+    }
+    servers.push(entry)
+    return entry
+  }
+
+  const exhaust = async (request, forwardedFor) => {
+    for (let i = 0; i < 10; i += 1) {
+      const result = await request('/api/auth/login', {
+        method: 'POST',
+        headers: forwardedFor ? { 'X-Forwarded-For': forwardedFor } : {},
+        body: { email: 'proxy@example.com', password: 'wrongpassword1' },
+      })
+      assert.equal(result.status, 401)
+    }
+    const limited = await request('/api/auth/login', {
+      method: 'POST',
+      headers: forwardedFor ? { 'X-Forwarded-For': forwardedFor } : {},
+      body: { email: 'proxy@example.com', password: 'wrongpassword1' },
+    })
+    assert.equal(limited.status, 429)
+    assert.equal(limited.body.error.code, 'RATE_LIMITED')
+  }
+
+  const login = (request, forwardedFor) =>
+    request('/api/auth/login', {
+      method: 'POST',
+      headers: forwardedFor ? { 'X-Forwarded-For': forwardedFor } : {},
+      body: { email: 'proxy@example.com', password: 'wrongpassword1' },
+    })
+
+  try {
+    const untrusted = await startServer('untrusted', 'false')
+    await exhaust(untrusted.request, '203.0.113.20')
+    const spoofedUntrusted = await login(untrusted.request, '203.0.113.21')
+    assert.equal(spoofedUntrusted.status, 429)
+
+    const oneProxy = await startServer('one-proxy', 'true')
+    await exhaust(oneProxy.request, '203.0.113.10')
+    const spoofedOneProxy = await login(oneProxy.request, '198.51.100.99, 203.0.113.10')
+    assert.equal(spoofedOneProxy.status, 429)
+    const otherOneProxy = await login(oneProxy.request, '203.0.113.11')
+    assert.equal(otherOneProxy.status, 401)
+
+    const twoProxies = await startServer('two-proxies', '2')
+    const chainWithSpoof = '198.51.100.50, 203.0.113.30, 10.0.0.2'
+    await exhaust(twoProxies.request, chainWithSpoof)
+    const rotatedSpoof = await login(twoProxies.request, '198.51.100.51, 203.0.113.30, 10.0.0.2')
+    assert.equal(rotatedSpoof.status, 429)
+    const otherClient = await login(twoProxies.request, '198.51.100.50, 203.0.113.31, 10.0.0.2')
+    assert.equal(otherClient.status, 401)
+
+    await exhaust(twoProxies.request, '198.51.100.60')
+    const shortChainSpoof = await login(twoProxies.request, '198.51.100.61')
+    assert.equal(shortChainSpoof.status, 429)
+  } finally {
+    for (const entry of servers) await entry.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
 test('Registration rolls back when the verification email cannot be sent', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-email-'))
   const config = readConfig({

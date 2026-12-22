@@ -56,6 +56,7 @@ Copy values into your shell or a local `.env` file. The API scripts read `.env` 
 | `FRONTEND_ORIGIN` | Comma-separated allowed browser origins for API calls in development. |
 | `SESSION_DAYS` | Session lifetime in days. Default: `30`. |
 | `COOKIE_SECURE` | Set to `true` to mark the session cookie Secure. Default: true in production. |
+| `TRUST_PROXY` | Number of trusted reverse proxy hops in front of the API. Use `1` for one proxy, `2` for two, `0` for none (`true` also means `1`). The client address is read that many entries from the end of `X-Forwarded-For`, so a client cannot spoof the first entry. Default: `0`. |
 | `VITE_API_BASE_URL` | Frontend API base URL. Default: `/api`. |
 
 ## Checks

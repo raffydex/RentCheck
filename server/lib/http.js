@@ -1,3 +1,5 @@
+import { isIP } from 'node:net'
+
 export class ApiError extends Error {
   constructor(status, code, message, fields) {
     super(message)
@@ -111,7 +113,22 @@ export function serializeCookie(name, value, options = {}) {
   return parts.join('; ')
 }
 
-export function getClientAddress(req) {
+export function getClientAddress(req, trustProxy = false) {
+  const proxyHops = trustProxy === true ? 1 : Number.isInteger(trustProxy) ? trustProxy : 0
+  if (proxyHops > 0) {
+    const header = req.headers['x-forwarded-for']
+    const value = Array.isArray(header) ? header.join(',') : header
+    if (typeof value === 'string') {
+      const chain = value
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
+      if (chain.length >= proxyHops) {
+        const client = chain[chain.length - proxyHops]
+        if (isIP(client)) return client
+      }
+    }
+  }
   return req.socket?.remoteAddress ?? 'unknown'
 }
 

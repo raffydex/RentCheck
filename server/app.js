@@ -176,7 +176,7 @@ export function createApp({ db, config, emailSender }) {
       config,
       emailSender,
       limiters,
-      clientAddress: getClientAddress(req),
+      clientAddress: getClientAddress(req, config.trustProxy),
       user: null,
       body: {},
     }
