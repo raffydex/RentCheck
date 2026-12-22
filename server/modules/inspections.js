@@ -10,6 +10,7 @@ import {
 import { requireAuth } from '../lib/session.js'
 
 const inspectionStatuses = new Set(['upcoming', 'ongoing', 'completed', 'cancelled'])
+const inspectionDurationSeconds = 60 * 60
 
 function formatInspection(db, row) {
   const areas = db.prepare(`
@@ -47,6 +48,31 @@ function formatInspection(db, row) {
 
 function getInspectionRow(db, inspectionId) {
   return db.prepare('SELECT * FROM inspections WHERE id = ?').get(inspectionId)
+}
+
+// Move bookings through their lifecycle: upcoming -> ongoing at starts_at,
+// then ongoing -> completed one hour later.
+function syncInspectionStatuses(db, now = new Date()) {
+  const nowSeconds = Math.floor(now.getTime() / 1000)
+  const nowIso = now.toISOString()
+
+  db.prepare(`
+    UPDATE inspections
+    SET status = 'completed',
+      completed_at = strftime('%Y-%m-%dT%H:%M:%fZ', unixepoch(starts_at) + ?, 'unixepoch'),
+      updated_at = ?
+    WHERE status IN ('upcoming', 'ongoing')
+      AND unixepoch(starts_at) + ? <= ?
+  `).run(inspectionDurationSeconds, nowIso, inspectionDurationSeconds, nowSeconds)
+
+  db.prepare(`
+    UPDATE inspections
+    SET status = 'ongoing',
+      started_at = COALESCE(started_at, starts_at),
+      updated_at = ?
+    WHERE status = 'upcoming'
+      AND unixepoch(starts_at) <= ?
+  `).run(nowIso, nowSeconds)
 }
 
 function requireOwnedInspection(ctx) {
@@ -123,6 +149,7 @@ export function getAvailability(ctx) {
 
 export function listInspections(ctx) {
   const user = requireAuth(ctx)
+  syncInspectionStatuses(ctx.db)
   const status = ctx.url.searchParams.get('status') ?? ''
   if (status && !inspectionStatuses.has(status)) {
     throw new ApiError(400, 'INVALID_FILTER', 'status is not valid.', {
@@ -260,6 +287,7 @@ export async function createInspection(ctx) {
 }
 
 export async function cancelInspection(ctx) {
+  syncInspectionStatuses(ctx.db)
   const { row } = requireOwnedInspection(ctx)
   if (row.status !== 'upcoming') {
     throw new ApiError(409, 'INSPECTION_NOT_CANCELLABLE', 'Only upcoming inspections can be cancelled.')
@@ -276,6 +304,7 @@ export async function cancelInspection(ctx) {
 }
 
 export function getInspection(ctx) {
+  syncInspectionStatuses(ctx.db)
   const { row } = requireOwnedInspection(ctx)
   sendJson(ctx.res, 200, formatInspection(ctx.db, row))
 }

@@ -570,6 +570,80 @@ test('Suspended accounts cannot verify, resend, log in, or reset a password', as
   }
 })
 
+test('Inspection lifecycle moves bookings to ongoing and completed', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-lifecycle-'))
+  const config = readConfig({
+    NODE_ENV: 'test',
+    DATABASE_PATH: path.join(tempDir, 'test.db'),
+    UPLOADS_DIR: path.join(tempDir, 'uploads'),
+    AUTH_SECRET: 'test-secret',
+    EXPOSE_DEV_CODE: 'true',
+  })
+  const db = openDatabase(config.dbPath)
+  const sentEmails = []
+  const emailSender = async (message) => {
+    sentEmails.push(message)
+  }
+  const server = http.createServer(createApp({ db, config, emailSender }))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  const request = createClient(baseUrl)
+
+  try {
+    const email = 'lifecycle@example.com'
+    const register = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        first_name: 'Ada',
+        last_name: 'Okafor',
+        email,
+        password: 'password123',
+      },
+    })
+    assert.equal(register.status, 201)
+    const code = sentEmails.filter((item) => item.to === email).at(-1).code
+    const verify = await request('/api/auth/verify', {
+      method: 'POST',
+      body: { email, code },
+    })
+    assert.equal(verify.status, 200)
+
+    const me = await request('/api/auth/me')
+    const userId = me.body.user.id
+    const properties = await request('/api/properties?pageSize=1')
+    const propertyId = properties.body.items[0].id
+    const now = Date.now()
+    const nowIso = new Date(now).toISOString()
+
+    const insertInspection = db.prepare(`
+      INSERT INTO inspections (
+        id, user_id, property_id, status, date, time, starts_at, time_slot_id,
+        property_name_snapshot, property_category_snapshot, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, '11:00 AM', ?, 2, 'Lekki Phase 1, Lagos', 'Self Contain', ?, ?)
+    `)
+    const insert = (id, status, startsAt) => {
+      insertInspection.run(id, userId, propertyId, status, startsAt.slice(0, 10), startsAt, nowIso, nowIso)
+    }
+
+    const ongoingStartsAt = new Date(now - 10 * 60 * 1000).toISOString()
+    const completedStartsAt = new Date(now - 2 * 60 * 60 * 1000).toISOString()
+    insert('lifecycle-ongoing', 'upcoming', ongoingStartsAt)
+    insert('lifecycle-completed', 'upcoming', completedStartsAt)
+
+    const list = await request('/api/inspections')
+    assert.equal(list.status, 200)
+    const byId = Object.fromEntries(list.body.items.map((item) => [item.id, item]))
+    assert.equal(byId['lifecycle-ongoing'].status, 'ongoing')
+    assert.equal(byId['lifecycle-ongoing'].startedAt, ongoingStartsAt)
+    assert.equal(byId['lifecycle-completed'].status, 'completed')
+    assert.ok(byId['lifecycle-completed'].completedAt)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+    db.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
 test('Registration rolls back when the verification email cannot be sent', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-email-'))
   const config = readConfig({

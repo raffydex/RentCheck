@@ -465,6 +465,25 @@ function OnboardingExperience() {
     }
   }, [sessionUserId])
 
+  const inspectionsOpen = activeScreen === 'inspections'
+  useEffect(() => {
+    if (!inspectionsOpen || !sessionUserId) {
+      return undefined
+    }
+
+    let active = true
+    listInspections()
+      .then((result) => {
+        if (active) setInspections(result.items)
+      })
+      .catch((error) => {
+        console.warn('Unable to load inspections.', error)
+      })
+    return () => {
+      active = false
+    }
+  }, [inspectionsOpen, sessionUserId])
+
   useEffect(() => {
     const splashTimeout = window.setTimeout(() => {
       splashDoneRef.current = true
