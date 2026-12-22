@@ -130,29 +130,30 @@ Rules for the target design:
 
 | Feature | Today | Target for this design | Status |
 |---|---|---|---|
-| Email + password signup, login, verify code, logout | Fake flow, local screen state | Real accounts, hashed passwords, session, email verification code | Proposed backend |
-| Password reset | "Forgot Password?" button with no handler | Real reset by email code, with reset screens | Done (2026-12-22) |
-| Google and Apple login | Buttons with no handlers | Not in this release. Keep buttons disabled or hidden until approved. | Not in current scope |
-| Profile view | Static "Peter Pen" | Read real user name, email, avatar; edit name and phone; avatar upload | Proposed backend |
+| Email + password signup, login, verify code, logout | Uses `src/api/auth.js`; accounts in SQLite with scrypt hashes, cookie sessions, and 6-digit email codes | Real accounts, hashed passwords, session, email verification code | Built (2026-12-22) |
+| Password reset | Uses `src/api/auth.js`; forgot and reset screens call the API | Real reset by email code, with reset screens | Built (2026-12-22) |
+| Google and Apple login | Buttons disabled with "Not available yet" | Not in this release. Keep buttons disabled or hidden until approved. | Not in current scope |
+| Profile view | Uses `src/api/profile.js`; real name, email, phone, avatar from SQLite; edit and avatar upload work | Read real user name, email, avatar; edit name and phone; avatar upload | Built (2026-12-22) |
 | Profile settings, security, help, terms | Placeholder notices | Keep as placeholders | Not in current scope |
-| Listing browse and filters | Works on 7 static listings | Server search with the same filters and paging | Proposed backend |
-| Property details + gallery | Uses listing image or single image; fake cost and About text | Listing summary and media from storage; Cost Breakdown and About tabs show "Not provided" until real per-listing data is supplied | Proposed backend |
-| Property video | Dialog exists; no data | Keep dialog support. Add `videoUrl` only when real videos exist. | Optional / not in current scope |
-| Saved properties | Works; `localStorage` | Per-user saved list on server | Proposed backend |
-| Virtual inspection booking | Works; `localStorage`; areas not saved; no capacity rule | Server booking; save areas; list active time slots; accept overlapping bookings | Proposed backend |
-| Cancel inspection | Works; `localStorage` | Server cancel with status change | Proposed backend |
+| Listing browse and filters | Uses `src/api/properties.js`; server search and paging over 7 seeded SQLite listings | Server search with the same filters and paging | Built (2026-12-22) |
+| Property details + gallery | Detail data comes from the API. Shows one main image per listing; multi-photo gallery falls back to sample photos. Cost breakdown and About show "Not provided" | Listing summary and media from storage; Cost Breakdown and About tabs show "Not provided" until real per-listing data is supplied | Partially built (API details done; per-listing gallery, cost, and About pending) |
+| Property video | Dialog exists; all seeded listings have no video URL, so the tour button is disabled | Keep dialog support. Add `videoUrl` only when real videos exist. | Optional / not in current scope |
+| Saved properties | Uses `src/api/saved.js`; per-user list in SQLite | Per-user saved list on server | Built (2026-12-22) |
+| Virtual inspection booking | Uses `src/api/inspections.js`; server booking saves areas, time slots, and dates; overlapping bookings allowed; no capacity rule | Server booking; save areas; list active time slots; accept overlapping bookings | Built (2026-12-22) |
+| Cancel inspection | Server cancel sets status `cancelled`; only `upcoming` inspections can be cancelled | Server cancel with status change | Built (2026-12-22) |
 | Reschedule inspection | None | Not included | Not in current scope |
-| My Inspections tabs | Works; sample data on first load | Real records for the signed-in user, grouped by status | Proposed backend |
-| Home next inspection + cancel | Works; `localStorage` | Same UI, reads from server | Proposed backend |
-| Live virtual inspection (video, mic, camera) | UI toggles only | Real-time video room, checks, GPS, recording | Proposed, later phase |
-| Recording playback | Dialog supports `recordingUrl` | Serve recording URL from server | Proposed, depends on live phase |
-| Notifications | Empty panel + on/off switch | Preference on server; notification records and triggers | Proposed, preference first |
-| Contact an Agent (currently labelled "Contact an Inspector") | Button does nothing | Not included | Not in current scope |
-| Make a Request | Scrolls to search | Not included | Not in current scope |
+| My Inspections tabs | Real records for the signed-in user, grouped by status. The list reloads when the screen opens. | Real records for the signed-in user, grouped by status | Built (2026-12-22) |
+| Inspection lifecycle | Server moves `upcoming` to `ongoing` at start time and to `completed` one hour later; sets `started_at` and `completed_at` | Status changes by time; cancelling only before start | Built (2026-12-22) |
+| Home next inspection + cancel | Reads server inspections; cancel calls the API | Same UI, reads from server | Built (2026-12-22) |
+| Live virtual inspection (video, mic, camera) | UI toggles only; sample location state; no real video, GPS, or recording | Real-time video room, checks, GPS, recording | Proposed, later phase |
+| Recording playback | Dialog supports `recordingUrl`; no recordings exist yet | Serve recording URL from server | Proposed, depends on live phase |
+| Notifications | Empty panel + on/off switch; the preference is saved on the server | Preference on server; notification records and triggers | Partially built (preference done; records and delivery pending) |
+| Contact an Agent | Button disabled with "Not available yet" | Not included | Not in current scope |
+| Make a Request | Button disabled with "Not available yet" | Not included | Not in current scope |
 | Physical inspections | None | Not included | Not in current scope |
 | Reviews and ratings | None | Not included | Not in current scope |
 | Payments | None | Not included | Not in current scope |
-| Landlord / agent / admin portals | None | Data model supports roles; portals are new work | Proposed, later phase |
+| Landlord / agent / admin portals | None. `roles` and `user_roles` tables exist; no role checks | Data model supports roles; portals are new work | Proposed, later phase |
 
 ---
 
