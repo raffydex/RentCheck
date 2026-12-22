@@ -1,0 +1,456 @@
+.rc-inspection-overlay {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background: rgb(0 0 0 / 48%);
+  overscroll-behavior: none;
+}
+
+.rc-inspection-sheet {
+  display: flex;
+  width: 100%;
+  max-height: 94%;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border-top: 2px solid var(--rc-color-teal);
+  border-radius: 2rem 2rem 0 0;
+  background: var(--rc-color-surface);
+  color: var(--rc-color-navy);
+}
+
+.rc-inspection-header {
+  flex: 0 0 auto;
+  padding: 0.5rem 1rem 0;
+}
+
+.rc-inspection-sheet-controls {
+  position: relative;
+  display: flex;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.rc-inspection-handle {
+  width: 5.25rem;
+  height: 0.1875rem;
+  border-radius: var(--rc-radius-pill);
+  background: #b7b7b7;
+}
+
+.rc-inspection-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8c9094;
+  cursor: pointer;
+}
+
+.rc-inspection-header h2 {
+  margin-top: 0.75rem;
+  color: #101318;
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.rc-inspection-header p {
+  margin-top: 0.5rem;
+  color: #63666a;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.rc-inspection-progress {
+  display: flex;
+  gap: 0.1875rem;
+  margin-top: 0.75rem;
+}
+
+.rc-inspection-progress span {
+  height: 0.1875rem;
+  flex: 1 1 0;
+  border-radius: var(--rc-radius-pill);
+  background: var(--rc-color-navy);
+}
+
+.rc-inspection-progress span.is-active {
+  background: var(--rc-color-teal);
+}
+
+.rc-inspection-content {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.25rem 1rem 1rem;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.rc-inspection-content::-webkit-scrollbar {
+  display: none;
+}
+
+.rc-inspection-step-status {
+  margin: 0 0 0.75rem;
+  color: var(--rc-color-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.rc-inspection-error {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--rc-radius-card);
+  background: var(--rc-color-danger-surface);
+  color: #9b1c13;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.rc-inspection-booking-error {
+  flex: 0 0 auto;
+  margin: 0 1rem 0.5rem;
+}
+
+.rc-inspection-step-title {
+  margin: 0 0 1rem;
+  color: var(--rc-color-navy);
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.rc-inspection-calendar-nav {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.375rem;
+  color: var(--rc-color-navy);
+  font-size: 0.9375rem;
+}
+
+.rc-inspection-calendar-nav button {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #858a8f;
+  cursor: pointer;
+}
+
+.rc-inspection-calendar-nav button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.rc-inspection-calendar {
+  padding: 1rem 0.75rem 0.875rem;
+  border-radius: 1.25rem;
+  background: var(--rc-color-navy);
+  color: var(--rc-color-surface);
+}
+
+.rc-inspection-weekdays,
+.rc-inspection-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.rc-inspection-weekdays {
+  margin-bottom: 0.625rem;
+}
+
+.rc-inspection-weekdays span {
+  color: rgb(255 255 255 / 90%);
+  font-size: 0.625rem;
+  line-height: 1.5rem;
+  text-align: center;
+}
+
+.rc-inspection-days {
+  row-gap: 0.375rem;
+}
+
+.rc-inspection-day,
+.rc-inspection-day-placeholder {
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.rc-inspection-day {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.625rem;
+  background: #d3dce5;
+  color: var(--rc-color-navy);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.rc-inspection-day.is-selected {
+  background: var(--rc-color-teal);
+  color: var(--rc-color-surface);
+}
+
+.rc-inspection-day.is-disabled {
+  background: transparent;
+  color: rgb(255 255 255 / 35%);
+  cursor: default;
+}
+
+.rc-inspection-selection {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 1rem;
+  color: #536981;
+  font-size: 0.875rem;
+}
+
+.rc-inspection-selection-value {
+  display: flex;
+  min-height: 2.625rem;
+  align-items: center;
+  padding: 0 1rem;
+  border: 1px solid var(--rc-color-navy);
+  border-radius: var(--rc-radius-pill);
+  color: #536981;
+  font-size: 0.8125rem;
+}
+
+.rc-inspection-field-label {
+  display: block;
+  margin: 0.75rem 0 0.5rem;
+  color: #536981;
+  font-size: 0.9375rem;
+}
+
+.rc-inspection-time-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 1.25rem;
+  background: var(--rc-color-navy);
+}
+
+.rc-inspection-time-slot {
+  min-width: 0;
+  min-height: 2.375rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: #d3dce5;
+  color: var(--rc-color-navy);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rc-inspection-time-slot.is-selected {
+  background: var(--rc-color-teal);
+  color: var(--rc-color-surface);
+}
+
+.rc-inspection-area-list {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.75rem;
+  border-radius: 1.25rem;
+  background: var(--rc-color-navy);
+  color: var(--rc-color-surface);
+}
+
+.rc-inspection-area-option {
+  display: flex;
+  min-height: 2.625rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.25rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.rc-inspection-area-option input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--rc-color-teal);
+  cursor: pointer;
+}
+
+.rc-inspection-summary {
+  padding: 0.5rem;
+  border-radius: 1.25rem;
+  background: var(--rc-color-navy);
+  color: var(--rc-color-surface);
+}
+
+.rc-inspection-summary-row {
+  display: grid;
+  min-height: 2.875rem;
+  grid-template-columns: minmax(0, 1fr) auto 1.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  border-bottom: 1px solid rgb(255 255 255 / 75%);
+  font-size: 0.875rem;
+}
+
+.rc-inspection-summary-row strong {
+  font-weight: 400;
+  text-align: right;
+}
+
+.rc-inspection-summary-row button {
+  display: grid;
+  width: 1.75rem;
+  height: 2rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rc-color-surface);
+  cursor: pointer;
+}
+
+.rc-inspection-summary-areas .rc-inspection-summary-row {
+  grid-template-columns: minmax(0, 1fr) 1.75rem;
+  border-bottom: 0;
+}
+
+.rc-inspection-area-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding: 0.125rem 0 0.5rem;
+}
+
+.rc-inspection-area-tags span {
+  max-width: 100%;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--rc-radius-pill);
+  background: var(--rc-color-surface);
+  color: var(--rc-color-navy);
+  font-size: 0.625rem;
+  line-height: 1.2;
+}
+
+.rc-inspection-footer {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  background: var(--rc-color-surface);
+}
+
+.rc-inspection-button {
+  min-width: 0;
+  min-height: 3.125rem;
+  flex: 1 1 0;
+  padding: 0 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--rc-radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rc-inspection-button.is-primary {
+  background: var(--rc-color-navy);
+  color: var(--rc-color-surface);
+}
+
+.rc-inspection-button.is-secondary {
+  border-color: var(--rc-color-presentation-teal);
+  background: var(--rc-color-teal-soft);
+  color: var(--rc-color-teal);
+}
+
+.rc-inspection-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rc-inspection-success {
+  display: flex;
+  min-height: 12rem;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.rc-inspection-success-icon {
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--rc-color-teal-soft);
+  color: var(--rc-color-teal);
+}
+
+.rc-inspection-success h3 {
+  margin-top: 1rem;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+
+.rc-inspection-success p {
+  max-width: 16rem;
+  margin-top: 0.5rem;
+  color: #536981;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 22rem) {
+  .rc-inspection-header {
+    padding-right: 0.875rem;
+    padding-left: 0.875rem;
+  }
+
+  .rc-inspection-header h2 {
+    font-size: 1.25rem;
+  }
+
+  .rc-inspection-content {
+    padding-right: 0.875rem;
+    padding-left: 0.875rem;
+  }
+
+  .rc-inspection-footer {
+    padding-right: 0.875rem;
+    padding-left: 0.875rem;
+  }
+
+  .rc-inspection-day {
+    font-size: 0.8125rem;
+  }
+
+  .rc-inspection-area-option {
+    font-size: 0.8125rem;
+  }
+}
