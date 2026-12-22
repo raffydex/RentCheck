@@ -454,6 +454,122 @@ test('Password reset flow sends a reset code and replaces the password', async (
   }
 })
 
+test('Suspended accounts cannot verify, resend, log in, or reset a password', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-suspended-'))
+  const config = readConfig({
+    NODE_ENV: 'test',
+    DATABASE_PATH: path.join(tempDir, 'test.db'),
+    UPLOADS_DIR: path.join(tempDir, 'uploads'),
+    AUTH_SECRET: 'test-secret',
+    EXPOSE_DEV_CODE: 'true',
+  })
+  const db = openDatabase(config.dbPath)
+  const sentEmails = []
+  const emailSender = async (message) => {
+    sentEmails.push(message)
+  }
+  const server = http.createServer(createApp({ db, config, emailSender }))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  const request = createClient(baseUrl)
+
+  try {
+    const unverifiedEmail = 'suspended-unverified@example.com'
+    const register = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        first_name: 'Ada',
+        last_name: 'Okafor',
+        email: unverifiedEmail,
+        password: 'password123',
+      },
+    })
+    assert.equal(register.status, 201)
+    const signupCode = sentEmails.filter((item) => item.to === unverifiedEmail).at(-1).code
+    db.prepare("UPDATE users SET status = 'suspended' WHERE email = ?").run(unverifiedEmail)
+
+    const mailCountBeforeResend = sentEmails.length
+    const suspendedResend = await request('/api/auth/resend-code', {
+      method: 'POST',
+      body: { email: unverifiedEmail },
+    })
+    assert.equal(suspendedResend.status, 204)
+    assert.equal(sentEmails.length, mailCountBeforeResend)
+
+    const suspendedVerify = await request('/api/auth/verify', {
+      method: 'POST',
+      body: { email: unverifiedEmail, code: signupCode },
+    })
+    assert.equal(suspendedVerify.status, 400)
+    assert.equal(suspendedVerify.body.error.code, 'INVALID_CODE')
+    const unverifiedRow = db.prepare(
+      'SELECT email_verified_at FROM users WHERE email = ?',
+    ).get(unverifiedEmail)
+    assert.equal(unverifiedRow.email_verified_at, null)
+
+    const suspendedUnverifiedLogin = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email: unverifiedEmail, password: 'password123' },
+    })
+    assert.equal(suspendedUnverifiedLogin.status, 401)
+
+    const verifiedEmail = 'suspended-verified@example.com'
+    const verifiedRegister = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        first_name: 'Bola',
+        last_name: 'Adeyemi',
+        email: verifiedEmail,
+        password: 'password456',
+      },
+    })
+    assert.equal(verifiedRegister.status, 201)
+    const verifiedCode = sentEmails.filter((item) => item.to === verifiedEmail).at(-1).code
+    const verified = await request('/api/auth/verify', {
+      method: 'POST',
+      body: { email: verifiedEmail, code: verifiedCode },
+    })
+    assert.equal(verified.status, 200)
+
+    const forgotBeforeSuspend = await request('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email: verifiedEmail },
+    })
+    assert.equal(forgotBeforeSuspend.status, 204)
+    const resetCode = sentEmails.filter((item) => item.to === verifiedEmail).at(-1).code
+
+    db.prepare("UPDATE users SET status = 'suspended' WHERE email = ?").run(verifiedEmail)
+
+    const mailCountAfterSuspend = sentEmails.length
+    const suspendedForgot = await request('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email: verifiedEmail },
+    })
+    assert.equal(suspendedForgot.status, 204)
+    assert.equal(sentEmails.length, mailCountAfterSuspend)
+
+    const suspendedReset = await request('/api/auth/reset-password', {
+      method: 'POST',
+      body: { email: verifiedEmail, code: resetCode, password: 'newpassword123' },
+    })
+    assert.equal(suspendedReset.status, 400)
+    assert.equal(suspendedReset.body.error.code, 'INVALID_CODE')
+
+    const suspendedSession = await request('/api/auth/me')
+    assert.equal(suspendedSession.status, 401)
+
+    const suspendedVerifiedLogin = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email: verifiedEmail, password: 'password456' },
+    })
+    assert.equal(suspendedVerifiedLogin.status, 401)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+    db.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
 test('Registration rolls back when the verification email cannot be sent', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-email-'))
   const config = readConfig({

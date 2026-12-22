@@ -189,7 +189,9 @@ export async function verifyEmail(ctx) {
 
   checkRateLimit(ctx, ctx.limiters.verify, `${email}:${ctx.clientAddress}`)
 
-  const user = ctx.db.prepare('SELECT * FROM users WHERE email = ?').get(email)
+  const user = ctx.db.prepare(`
+    SELECT * FROM users WHERE email = ? AND status = 'active'
+  `).get(email)
   if (!user) {
     throw new ApiError(400, 'INVALID_CODE', 'The code is not valid. Try again.', {
       code: 'Check the code and try again.',
@@ -227,7 +229,10 @@ export async function resendCode(ctx) {
 
   checkRateLimit(ctx, ctx.limiters.resendCode, `${email}:${ctx.clientAddress}`)
 
-  const user = ctx.db.prepare('SELECT id, email, email_verified_at FROM users WHERE email = ?').get(email)
+  const user = ctx.db.prepare(`
+    SELECT id, email, email_verified_at FROM users
+    WHERE email = ? AND status = 'active'
+  `).get(email)
   if (user && !user.email_verified_at) {
     try {
       await issueVerificationCode(ctx, user.id, user.email)
