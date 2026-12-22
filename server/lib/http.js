@@ -115,12 +115,12 @@ export function serializeCookie(name, value, options = {}) {
 
 export function getClientAddress(req, trustProxyHops = 0) {
   const header = req.headers['x-forwarded-for']
-  const chain = typeof header === 'string'
-    ? header.split(',').map((part) => part.trim()).filter(Boolean)
-    : []
-  if (trustProxyHops > 0 && chain.length >= trustProxyHops) {
-    const client = chain[chain.length - trustProxyHops]
-    if (isIP(client)) return client
+  if (trustProxyHops > 0 && typeof header === 'string') {
+    const chain = header.split(',').map((part) => part.trim()).filter(Boolean)
+    if (chain.length >= trustProxyHops) {
+      const client = chain[chain.length - trustProxyHops]
+      if (isIP(client)) return client
+    }
   }
   return req.socket?.remoteAddress ?? 'unknown'
 }

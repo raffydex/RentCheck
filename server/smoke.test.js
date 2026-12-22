@@ -670,30 +670,21 @@ test('Rate limiting reads the client address from the trusted proxy chain', asyn
     return entry
   }
 
-  const exhaust = async (request, forwardedFor) => {
-    for (let i = 0; i < 10; i += 1) {
-      const result = await request('/api/auth/login', {
-        method: 'POST',
-        headers: forwardedFor ? { 'X-Forwarded-For': forwardedFor } : {},
-        body: { email: 'proxy@example.com', password: 'wrongpassword1' },
-      })
-      assert.equal(result.status, 401)
-    }
-    const limited = await request('/api/auth/login', {
-      method: 'POST',
-      headers: forwardedFor ? { 'X-Forwarded-For': forwardedFor } : {},
-      body: { email: 'proxy@example.com', password: 'wrongpassword1' },
-    })
-    assert.equal(limited.status, 429)
-    assert.equal(limited.body.error.code, 'RATE_LIMITED')
-  }
-
   const login = (request, forwardedFor) =>
     request('/api/auth/login', {
       method: 'POST',
       headers: forwardedFor ? { 'X-Forwarded-For': forwardedFor } : {},
       body: { email: 'proxy@example.com', password: 'wrongpassword1' },
     })
+
+  const exhaust = async (request, forwardedFor) => {
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal((await login(request, forwardedFor)).status, 401)
+    }
+    const limited = await login(request, forwardedFor)
+    assert.equal(limited.status, 429)
+    assert.equal(limited.body.error.code, 'RATE_LIMITED')
+  }
 
   try {
     const untrusted = await startServer('untrusted', '0')
@@ -702,10 +693,8 @@ test('Rate limiting reads the client address from the trusted proxy chain', asyn
 
     const twoProxies = await startServer('two-proxies', '2')
     await exhaust(twoProxies.request, '198.51.100.50, 203.0.113.30, 10.0.0.2')
-    const rotatedSpoof = await login(twoProxies.request, '198.51.100.51, 203.0.113.30, 10.0.0.2')
-    assert.equal(rotatedSpoof.status, 429)
-    const otherClient = await login(twoProxies.request, '198.51.100.50, 203.0.113.31, 10.0.0.2')
-    assert.equal(otherClient.status, 401)
+    assert.equal((await login(twoProxies.request, '198.51.100.51, 203.0.113.30, 10.0.0.2')).status, 429)
+    assert.equal((await login(twoProxies.request, '198.51.100.50, 203.0.113.31, 10.0.0.2')).status, 401)
 
     await exhaust(twoProxies.request, '198.51.100.60')
     assert.equal((await login(twoProxies.request, '198.51.100.61')).status, 429)

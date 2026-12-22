@@ -67,4 +67,4 @@ npm run test:server
 npm run build
 ```
 
-`npm run test:server` runs the Phase 1 API flow against a temporary database. It covers signup, email verification, login, password reset, profile, preferences, avatar upload, saved properties, booking with areas, overlapping bookings, cancel, ownership checks, and logout.
+`npm run test:server` runs against temporary databases. It covers the Phase 1 API flow (signup, email verification, login, profile, preferences, avatar upload, saved properties, booking with areas, overlapping bookings, cancel, ownership checks, logout), password reset, suspended accounts, the inspection lifecycle, trusted-proxy client addresses for rate limits, and signup rollback when email sending fails.
