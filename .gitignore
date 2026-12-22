@@ -17,6 +17,9 @@ dist-ssr
 server/data
 server/uploads
 
+# Local source archive
+RentCheck-clean.zip
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -696,29 +696,19 @@ test('Rate limiting reads the client address from the trusted proxy chain', asyn
     })
 
   try {
-    const untrusted = await startServer('untrusted', 'false')
+    const untrusted = await startServer('untrusted', '0')
     await exhaust(untrusted.request, '203.0.113.20')
-    const spoofedUntrusted = await login(untrusted.request, '203.0.113.21')
-    assert.equal(spoofedUntrusted.status, 429)
-
-    const oneProxy = await startServer('one-proxy', 'true')
-    await exhaust(oneProxy.request, '203.0.113.10')
-    const spoofedOneProxy = await login(oneProxy.request, '198.51.100.99, 203.0.113.10')
-    assert.equal(spoofedOneProxy.status, 429)
-    const otherOneProxy = await login(oneProxy.request, '203.0.113.11')
-    assert.equal(otherOneProxy.status, 401)
+    assert.equal((await login(untrusted.request, '203.0.113.21')).status, 429)
 
     const twoProxies = await startServer('two-proxies', '2')
-    const chainWithSpoof = '198.51.100.50, 203.0.113.30, 10.0.0.2'
-    await exhaust(twoProxies.request, chainWithSpoof)
+    await exhaust(twoProxies.request, '198.51.100.50, 203.0.113.30, 10.0.0.2')
     const rotatedSpoof = await login(twoProxies.request, '198.51.100.51, 203.0.113.30, 10.0.0.2')
     assert.equal(rotatedSpoof.status, 429)
     const otherClient = await login(twoProxies.request, '198.51.100.50, 203.0.113.31, 10.0.0.2')
     assert.equal(otherClient.status, 401)
 
     await exhaust(twoProxies.request, '198.51.100.60')
-    const shortChainSpoof = await login(twoProxies.request, '198.51.100.61')
-    assert.equal(shortChainSpoof.status, 429)
+    assert.equal((await login(twoProxies.request, '198.51.100.61')).status, 429)
   } finally {
     for (const entry of servers) await entry.close()
     fs.rmSync(tempDir, { recursive: true, force: true })

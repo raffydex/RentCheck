@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import exteriorPhoto from '../assets/onboarding/modern-apartment-exterior-unsplash.jpg'
-import livingRoomPhoto from '../assets/onboarding/bright-living-room-unsplash.jpg'
-import kitchenPhoto from '../assets/onboarding/open-plan-kitchen-unsplash.jpg'
+import exteriorPhoto from '../assets/onboarding/modern-apartment-exterior.webp'
+import livingRoomPhoto from '../assets/onboarding/bright-living-room.webp'
+import kitchenPhoto from '../assets/onboarding/open-plan-kitchen.webp'
 import rentcheckLockup from '../assets/onboarding/rentcheck-lockup.svg'
 import {
   CreateAccountScreen,
