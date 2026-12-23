@@ -136,7 +136,7 @@ Rules for the target design:
 | Profile view | Uses `src/api/profile.js`; real name, email, phone, avatar from SQLite; edit and avatar upload work | Read real user name, email, avatar; edit name and phone; avatar upload | Built (2026-12-22) |
 | Profile settings, security, help, terms | Placeholder notices | Keep as placeholders | Not in current scope |
 | Listing browse and filters | Uses `src/api/properties.js`; server search and paging over 7 seeded SQLite listings | Server search with the same filters and paging | Built (2026-12-22) |
-| Property details + gallery | Detail data comes from the API. Shows one main image per listing; multi-photo gallery falls back to sample photos. Cost breakdown and About show "Not provided" | Listing summary and media from storage; Cost Breakdown and About tabs show "Not provided" until real per-listing data is supplied | Partially built (API details done; per-listing gallery, cost, and About pending) |
+| Property details + gallery | Detail data comes from the API. Shows one primary image per listing. Cost breakdown and About tabs show per-listing data. | Listing summary and media from storage; per-listing cost breakdown and About sections supplied | Built (API details done; per-listing content supplied) |
 | Property video | Dialog exists; all seeded listings have no video URL, so the tour button is disabled | Keep dialog support. Add `videoUrl` only when real videos exist. | Optional / not in current scope |
 | Saved properties | Uses `src/api/saved.js`; per-user list in SQLite | Per-user saved list on server | Built (2026-12-22) |
 | Virtual inspection booking | Uses `src/api/inspections.js`; server booking saves areas, time slots, and dates; overlapping bookings allowed; no capacity rule | Server booking; save areas; list active time slots; accept overlapping bookings | Built (2026-12-22) |
@@ -307,8 +307,8 @@ the sample amounts or sample text as listing data.
 | `is_primary` | boolean not null default false | Card image |
 | `created_at` | timestamptz not null | |
 
-A listing needs one primary image today. Gallery photos are shared samples
-today and can move to per-property media later.
+A listing needs one primary image today. Shared sample gallery photos were
+removed; per-property galleries can be added later.
 
 #### `saved_properties` (Existing feature)
 

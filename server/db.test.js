@@ -5,20 +5,23 @@ import path from 'node:path'
 import test from 'node:test'
 import { openDatabase } from './db.js'
 
-test('one-time cleanup does not wipe a real cost_breakdown_json on reopen', () => {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-db-guard-'))
+test('seeded listings have per-property content and one primary image', () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-db-seed-'))
   const dbPath = path.join(tempDir, 'test.db')
 
   const db = openDatabase(dbPath)
-  const propertyId = db.prepare('SELECT id FROM properties LIMIT 1').get().id
-  const realValue = JSON.stringify({ annual_rent: 12345, total: 99999 })
-  db.prepare('UPDATE properties SET cost_breakdown_json = ? WHERE id = ?').run(realValue, propertyId)
+  const properties = db.prepare('SELECT id FROM properties').all()
+  assert.ok(properties.length > 0)
+
+  for (const { id } of properties) {
+    const property = db.prepare('SELECT cost_breakdown_json, about_sections_json FROM properties WHERE id = ?').get(id)
+    assert.ok(property.cost_breakdown_json, `missing cost breakdown for ${id}`)
+    assert.ok(Array.isArray(JSON.parse(property.about_sections_json)), `missing about sections for ${id}`)
+
+    const media = db.prepare('SELECT COUNT(*) AS count FROM property_media WHERE property_id = ?').get(id).count
+    assert.equal(media, 1, `expected one primary image for ${id}`)
+  }
+
   db.close()
-
-  const reopened = openDatabase(dbPath)
-  const stored = reopened.prepare('SELECT cost_breakdown_json FROM properties WHERE id = ?').get(propertyId).cost_breakdown_json
-  assert.equal(stored, realValue)
-  reopened.close()
-
   fs.rmSync(tempDir, { recursive: true, force: true })
 })

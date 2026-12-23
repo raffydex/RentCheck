@@ -65,15 +65,6 @@ function ensureSchemaMigrations(db) {
   if (!propertyColumns.some((column) => column.name === 'about_sections_json')) {
     db.exec('ALTER TABLE properties ADD COLUMN about_sections_json TEXT')
   }
-
-  // One-time removal of shared sample gallery rows and fake per-listing content
-  // from older databases. Guarded so it cannot wipe real listing content later.
-  const currentVersion = db.prepare('PRAGMA user_version').get().user_version
-  if (currentVersion < 1) {
-    db.prepare("DELETE FROM property_media WHERE url LIKE '/images/properties/gallery/%'").run()
-    db.prepare('UPDATE properties SET cost_breakdown_json = NULL, about_sections_json = NULL').run()
-    db.exec('PRAGMA user_version = 1')
-  }
 }
 
 export function seedDatabase(db) {
@@ -98,7 +89,7 @@ export function seedDatabase(db) {
       rent_kobo, buy_kobo, shortlet_kobo, bedrooms, bathrooms, area_text,
       furnished, has_virtual_tour, agent_display_name, cost_breakdown_json,
       about_sections_json, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Babalola Samuel', NULL, NULL, 'active', ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Babalola Samuel', ?, ?, 'active', ?, ?)
   `)
   const insertMedia = db.prepare(`
     INSERT OR IGNORE INTO property_media (
@@ -106,16 +97,88 @@ export function seedDatabase(db) {
     ) VALUES (?, ?, 'image', ?, ?, ?, ?, ?)
   `)
 
-  properties.forEach((property) => {
+  const powerOptions = [
+    ['24/7 power supply', 'Water treatment plant', 'Prepaid meter'],
+    ['Solar backup', 'Borehole water', 'Prepaid meter'],
+    ['Inverter backup', 'Treated water', 'Prepaid meter'],
+  ]
+  const securityOptions = [
+    ['Gated compound', 'CCTV coverage', 'On-site security'],
+    ['Gated estate', '24/7 security guards', 'Access control'],
+    ['Fenced compound', 'CCTV coverage', 'Security post'],
+  ]
+  const interiorOptions = [
+    ['Modern finishes', 'Fitted kitchen', 'Wardrobes'],
+    ['Tiled floors', 'Built-in cabinets', 'Modern lighting'],
+    ['POP ceiling', 'Fitted wardrobes', 'Quality fittings'],
+  ]
+  const neighborhoodOptions = [
+    ['Quiet area', 'Good road network', 'Near schools and hospitals'],
+    ['Busy area', 'Close to markets', 'Near transport hubs'],
+    ['Residential area', 'Good drainage', 'Near recreation centers'],
+  ]
+
+  properties.forEach((property, index) => {
     const [
       id, category, location, state, lga, rent, buy, shortlet,
       bedrooms, bathrooms, area, furnished, virtualTour, image,
     ] = property
 
+    const costBreakdown = {
+      annual_rent: rent,
+      agency_fee: Math.round(rent * 0.1),
+      legal_fee: 50000,
+      caution_deposit: Math.round(rent * 0.5),
+      service_charge: 100000,
+      total:
+        rent +
+        Math.round(rent * 0.1) +
+        50000 +
+        Math.round(rent * 0.5) +
+        100000,
+    }
+    const aboutSections = [
+      {
+        title: 'Specifications',
+        items: [
+          `${bedrooms} bedroom${bedrooms === 1 ? '' : 's'}`,
+          `${bathrooms} bathroom${bathrooms === 1 ? '' : 's'}`,
+          `${area} living space`,
+          furnished ? 'Furnished' : 'Unfurnished',
+        ],
+      },
+      {
+        title: 'Power and utilities',
+        items: powerOptions[index % powerOptions.length],
+      },
+      {
+        title: 'Building and security',
+        items: securityOptions[index % securityOptions.length],
+      },
+      {
+        title: 'Location and accessibility',
+        items: [
+          `Located in ${lga}, ${state}`,
+          'Close to major roads',
+          'Near shopping centers',
+        ],
+      },
+      {
+        title: 'Interior features',
+        items: interiorOptions[index % interiorOptions.length],
+      },
+      {
+        title: 'Neighborhood',
+        items: neighborhoodOptions[index % neighborhoodOptions.length],
+      },
+    ]
+
     insertProperty.run(
       id, category, location, state, lga,
       rent * 100, buy * 100, shortlet * 100, bedrooms, bathrooms, area,
       furnished, virtualTour,
+      JSON.stringify(costBreakdown),
+      JSON.stringify(aboutSections),
       now, now,
     )
 

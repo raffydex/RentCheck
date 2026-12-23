@@ -82,8 +82,8 @@ test('Phase 1 backend acceptance flow', async () => {
 
     const detail = await request(`/api/properties/${duplex.id}`)
     assert.equal(detail.status, 200)
-    assert.equal(detail.body.cost_breakdown, null)
-    assert.equal(detail.body.about_sections, null)
+    assert.ok(detail.body.cost_breakdown)
+    assert.ok(Array.isArray(detail.body.about_sections))
     assert.equal(detail.body.media.length, 1)
 
     const areas = await request('/api/inspection-areas')
