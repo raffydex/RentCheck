@@ -71,6 +71,7 @@ Copy values into your shell or a local `.env` file. The API scripts read `.env` 
 ```bash
 npm run lint
 npm run test:server
+npm run test:ui
 npm run build
 ```
 
@@ -83,4 +84,6 @@ npm run build
 - Rate limit client address from trusted proxy chains and `X-Forwarded-For`.
 - Signup rollback when the verification email cannot be sent.
 
-The CI workflow in `.github/workflows/ci.yml` runs `npm run lint`, `npm run test:server`, and `npm run build` on every push and pull request.
+`npm run test:ui` builds the frontend, starts the API on port 4173 with a temporary database in `test-artifacts`, and runs Playwright tests for signup, email verification, password reset, login, search, save, booking, cancel, and My Inspections. Install the browser once with `npx playwright install chromium`. The tests read email codes from the API responses in dev mode.
+
+The CI workflow in `.github/workflows/ci.yml` runs `npm run lint`, `npm run test:server`, and `npm run test:ui` (which runs the build) on every push and pull request.

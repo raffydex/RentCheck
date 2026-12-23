@@ -17,6 +17,11 @@ dist-ssr
 server/data
 server/uploads
 
+# UI test output
+test-artifacts
+playwright-report
+test-results
+
 # Local source archive
 RentCheck-clean.zip
 

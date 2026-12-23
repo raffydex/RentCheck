@@ -389,7 +389,8 @@ test('Password reset flow sends a reset code and replaces the password', async (
       method: 'POST',
       body: { email },
     })
-    assert.equal(forgot.status, 204)
+    assert.equal(forgot.status, 200)
+    assert.equal(typeof forgot.body.dev_code, 'string')
     const resetMessage = sentEmails.filter((item) => item.to === email).at(-1)
     assert.equal(resetMessage.purpose, 'reset')
     const resetCode = resetMessage.code
@@ -535,7 +536,7 @@ test('Suspended accounts cannot verify, resend, log in, or reset a password', as
       method: 'POST',
       body: { email: verifiedEmail },
     })
-    assert.equal(forgotBeforeSuspend.status, 204)
+    assert.equal(forgotBeforeSuspend.status, 200)
     const resetCode = sentEmails.filter((item) => item.to === verifiedEmail).at(-1).code
 
     db.prepare("UPDATE users SET status = 'suspended' WHERE email = ?").run(verifiedEmail)

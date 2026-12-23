@@ -259,13 +259,24 @@ export async function forgotPassword(ctx) {
     SELECT id, email FROM users
     WHERE email = ? AND status = 'active' AND email_verified_at IS NOT NULL
   `).get(email)
+
+  let devCode
   if (user) {
     try {
-      await issueVerificationCode(ctx, user.id, user.email, 'reset')
+      const code = await issueVerificationCode(ctx, user.id, user.email, 'reset')
+      if (ctx.config.exposeDevCode && !ctx.config.resendApiKey) devCode = code
     } catch (error) {
       console.error('Unable to send password reset email:', error)
       throw new ApiError(502, 'EMAIL_SEND_FAILED', 'We could not send the reset email. Try again later.')
     }
+  }
+
+  if (devCode) {
+    sendJson(ctx.res, 200, {
+      message: 'Check your email for the 6 digit code.',
+      dev_code: devCode,
+    })
+    return
   }
 
   sendNoContent(ctx.res)
