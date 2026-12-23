@@ -504,7 +504,7 @@ returns only the signed-in user's records.
 | POST | `/auth/register` | first_name, last_name, email, password | 201 user summary; sends verification code by email |
 | POST | `/auth/verify` | email, code (6 digits) | 200 verified; starts session |
 | POST | `/auth/resend-code` | email | 204 |
-| POST | `/auth/forgot-password` | email | 204 by default; 200 with `dev_code` in dev mode when `EXPOSE_DEV_CODE` is true and no Resend key is set; sends a 6-digit reset code if the account exists |
+| POST | `/auth/forgot-password` | email | dev mode: 200 with `dev_code`; production: 204; sends a 6-digit reset code if the account exists |
 | POST | `/auth/reset-password` | email, code (6 digits), password | 200; sets the new password and revokes all sessions |
 | POST | `/auth/login` | email, password | 200 session + user + profile |
 | POST | `/auth/logout` | — | 204; revoke session |
