@@ -1,5 +1,30 @@
 export function createEmailSender(config, logger = console) {
-  return async function sendAuthCodeEmail({ to, code, purpose = 'verify' }) {
+  return async function sendEmail({ to, code, purpose = 'verify', subject, text } = {}) {
+    if (subject) {
+      if (config.resendApiKey) {
+        const response = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${config.resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: config.emailFrom,
+            to: [to],
+            subject,
+            text: text ?? '',
+          }),
+        })
+        if (!response.ok) {
+          const message = await response.text().catch(() => '')
+          throw new Error(`Email sender failed with status ${response.status}: ${message}`)
+        }
+        return
+      }
+      logger.info(`[email:dev] Notification for ${to}: ${subject} - ${text ?? ''}`)
+      return
+    }
+
     const isReset = purpose === 'reset'
     const minutes = config.verificationCodeTtlMinutes
 

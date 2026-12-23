@@ -53,7 +53,7 @@ function getInspectionRow(db, inspectionId) {
 
 // Move bookings through their lifecycle: upcoming -> ongoing at starts_at,
 // then ongoing -> completed one hour later.
-async function syncInspectionStatuses(db, config, now = new Date()) {
+async function syncInspectionStatuses(db, emailSender, now = new Date()) {
   const nowSeconds = Math.floor(now.getTime() / 1000)
   const nowIso = now.toISOString()
 
@@ -85,7 +85,7 @@ async function syncInspectionStatuses(db, config, now = new Date()) {
 
   for (const row of startingRows) {
     if (!hasNotification(db, row.user_id, row.id, 'inspection_starting_soon')) {
-      await createNotification(db, config, row.user_id, {
+      await createNotification(db, emailSender, row.user_id, {
         kind: 'inspection_starting_soon',
         title: 'Inspection starting soon',
         body: `Your virtual inspection for ${row.property_name_snapshot} is starting now.`,
@@ -169,7 +169,7 @@ export function getAvailability(ctx) {
 
 export async function listInspections(ctx) {
   const user = requireAuth(ctx)
-  await syncInspectionStatuses(ctx.db, ctx.config)
+  await syncInspectionStatuses(ctx.db, ctx.emailSender)
   const status = ctx.url.searchParams.get('status') ?? ''
   if (status && !inspectionStatuses.has(status)) {
     throw new ApiError(400, 'INVALID_FILTER', 'status is not valid.', {
@@ -303,7 +303,7 @@ export async function createInspection(ctx) {
   }
 
   const created = getInspectionRow(ctx.db, inspectionId)
-  await createNotification(ctx.db, ctx.config, user.id, {
+  await createNotification(ctx.db, ctx.emailSender, user.id, {
     kind: 'inspection_booked',
     title: 'Inspection booked',
     body: `Your virtual inspection for ${property.location_text} on ${date} at ${slot.label} is confirmed.`,
@@ -313,7 +313,7 @@ export async function createInspection(ctx) {
 }
 
 export async function cancelInspection(ctx) {
-  await syncInspectionStatuses(ctx.db, ctx.config)
+  await syncInspectionStatuses(ctx.db, ctx.emailSender)
   const { row } = requireOwnedInspection(ctx)
   if (row.status !== 'upcoming') {
     throw new ApiError(409, 'INSPECTION_NOT_CANCELLABLE', 'Only upcoming inspections can be cancelled.')
@@ -326,7 +326,7 @@ export async function cancelInspection(ctx) {
     WHERE id = ?
   `).run(now, now, row.id)
 
-  await createNotification(ctx.db, ctx.config, row.user_id, {
+  await createNotification(ctx.db, ctx.emailSender, row.user_id, {
     kind: 'inspection_cancelled',
     title: 'Inspection cancelled',
     body: `Your virtual inspection for ${row.property_name_snapshot} on ${row.date} at ${row.time} was cancelled.`,
@@ -337,7 +337,7 @@ export async function cancelInspection(ctx) {
 }
 
 export async function getInspection(ctx) {
-  await syncInspectionStatuses(ctx.db, ctx.config)
+  await syncInspectionStatuses(ctx.db, ctx.emailSender)
   const { row } = requireOwnedInspection(ctx)
   sendJson(ctx.res, 200, formatInspection(ctx.db, row))
 }

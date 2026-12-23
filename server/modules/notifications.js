@@ -36,30 +36,7 @@ export function markNotificationRead(ctx) {
   sendNoContent(ctx.res)
 }
 
-async function sendNotificationEmail(config, to, subject, text) {
-  if (config.resendApiKey) {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.resendApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: config.emailFrom,
-        to: [to],
-        subject,
-        text,
-      }),
-    })
-    if (!response.ok) {
-      throw new Error(`Email sender failed with status ${response.status}`)
-    }
-    return
-  }
-  console.info(`[email:dev] Notification for ${to}: ${subject} - ${text}`)
-}
-
-export async function createNotification(db, config, userId, { kind, title, body, inspectionId }) {
+export async function createNotification(db, emailSender, userId, { kind, title, body, inspectionId }) {
   const now = new Date().toISOString()
   const id = randomUUID()
   db.prepare(`
@@ -74,9 +51,9 @@ export async function createNotification(db, config, userId, { kind, title, body
     WHERE u.id = ?
   `).get(userId)
 
-  if (user?.notifications_enabled) {
+  if (user?.notifications_enabled && emailSender) {
     try {
-      await sendNotificationEmail(config, user.email, title, body)
+      await emailSender({ to: user.email, subject: title, text: body })
     } catch (error) {
       console.warn('Unable to send notification email:', error)
     }
