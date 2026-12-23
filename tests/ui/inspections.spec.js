@@ -74,3 +74,12 @@ test('cancel an upcoming inspection from My Inspections', async ({ page }) => {
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(page.locator('.rc-home-inspection-booking')).toHaveCount(0)
 })
+
+test('shows a booking notification in the notification panel', async ({ page }) => {
+  await gotoHomeAsUser(page)
+  await bookFirstProperty(page)
+
+  await page.getByRole('button', { name: 'Home', exact: true }).click()
+  await page.getByRole('button', { name: /Notifications/ }).click()
+  await expect(page.getByText('Inspection booked')).toBeVisible()
+})

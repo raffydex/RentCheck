@@ -53,7 +53,7 @@ function getInspectionRow(db, inspectionId) {
 
 // Move bookings through their lifecycle: upcoming -> ongoing at starts_at,
 // then ongoing -> completed one hour later.
-async function syncInspectionStatuses(db, emailSender, now = new Date()) {
+export async function syncInspectionStatuses(db, emailSender, now = new Date()) {
   const nowSeconds = Math.floor(now.getTime() / 1000)
   const nowIso = now.toISOString()
 

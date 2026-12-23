@@ -265,6 +265,15 @@ test('Phase 1 backend acceptance flow', async () => {
     assert.equal(firstBooking.body.areas.length, 2)
     assert.equal(firstBooking.body.property.name, detail.body.location)
 
+    const bookedNotifications = await request('/api/notifications')
+    assert.equal(bookedNotifications.status, 200)
+    const bookedNotification = bookedNotifications.body.items.find(
+      (item) => item.kind === 'inspection_booked' && item.inspectionId === firstBooking.body.id,
+    )
+    assert.ok(bookedNotification)
+    const markRead = await request(`/api/notifications/${bookedNotification.id}/read`, { method: 'PATCH' })
+    assert.equal(markRead.status, 204)
+
     const overlappingBooking = await request('/api/inspections', {
       method: 'POST',
       body: bookingPayload,
@@ -282,6 +291,9 @@ test('Phase 1 backend acceptance flow', async () => {
       method: 'POST',
     })
     assert.equal(cancelAgain.status, 409)
+
+    const cancelledNotifications = await request('/api/notifications')
+    assert.ok(cancelledNotifications.body.items.some((item) => item.kind === 'inspection_cancelled'))
 
     const list = await request('/api/inspections')
     assert.equal(list.status, 200)
@@ -318,6 +330,7 @@ test('Phase 1 backend acceptance flow', async () => {
     assert.equal(secondSaved.body.items.length, 0)
     const wrongOwner = await request(`/api/inspections/${firstBooking.body.id}`)
     assert.equal(wrongOwner.status, 403)
+
 
     const logout = await request('/api/auth/logout', { method: 'POST' })
     assert.equal(logout.status, 204)

@@ -10,7 +10,7 @@
     "start": "node --env-file-if-exists=.env server/index.js",
     "build": "vite build",
     "lint": "eslint .",
-    "test:server": "node --test server/smoke.test.js",
+    "test:server": "node --test server/*.test.js",
     "test:ui": "npm run build && playwright test",
     "preview": "vite preview"
   },
