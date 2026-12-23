@@ -210,6 +210,7 @@ function OnboardingExperience() {
   const [savedPropertyIds, setSavedPropertyIds] = useState([])
   const [notifications, setNotifications] = useState([])
   const [activeProperty, setActiveProperty] = useState(null)
+  const propertyOpenRequestIdRef = useRef(0)
   const [activeListingMode, setActiveListingMode] = useState('Rent')
   const [sessionData, setSessionData] = useState(null)
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState('')
@@ -603,13 +604,17 @@ function OnboardingExperience() {
           )
         }}
         onOpenProperty={async (property, listingMode) => {
+          const requestId = (propertyOpenRequestIdRef.current += 1)
           try {
             const fullProperty = await getProperty(property.id)
+            if (requestId !== propertyOpenRequestIdRef.current) return
             setActiveProperty(fullProperty)
           } catch (error) {
+            if (requestId !== propertyOpenRequestIdRef.current) return
             console.warn('Unable to load property details.', error)
             setActiveProperty(property)
           }
+          if (requestId !== propertyOpenRequestIdRef.current) return
           setActiveListingMode(listingMode)
           setActiveScreen('property-details')
         }}
