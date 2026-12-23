@@ -58,6 +58,13 @@ function ensureSchemaMigrations(db) {
   if (!codeColumns.some((column) => column.name === 'purpose')) {
     db.exec("ALTER TABLE email_verification_codes ADD COLUMN purpose TEXT NOT NULL DEFAULT 'verify'")
   }
+  const propertyColumns = db.prepare('PRAGMA table_info(properties)').all()
+  if (!propertyColumns.some((column) => column.name === 'cost_breakdown_json')) {
+    db.exec('ALTER TABLE properties ADD COLUMN cost_breakdown_json TEXT')
+  }
+  if (!propertyColumns.some((column) => column.name === 'about_sections_json')) {
+    db.exec('ALTER TABLE properties ADD COLUMN about_sections_json TEXT')
+  }
 }
 
 export function seedDatabase(db) {
@@ -80,32 +87,121 @@ export function seedDatabase(db) {
     INSERT OR IGNORE INTO properties (
       id, category, location_text, state, lga,
       rent_kobo, buy_kobo, shortlet_kobo, bedrooms, bathrooms, area_text,
-      furnished, has_virtual_tour, agent_display_name, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Babalola Samuel', 'active', ?, ?)
+      furnished, has_virtual_tour, agent_display_name, cost_breakdown_json,
+      about_sections_json, status, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Babalola Samuel', ?, ?, 'active', ?, ?)
   `)
   const insertMedia = db.prepare(`
     INSERT OR IGNORE INTO property_media (
       id, property_id, kind, url, alt_text, sort_order, is_primary, created_at
-    ) VALUES (?, ?, 'image', ?, ?, 0, 1, ?)
+    ) VALUES (?, ?, 'image', ?, ?, ?, ?, ?)
   `)
+  const updatePropertyContent = db.prepare(`
+    UPDATE properties
+    SET cost_breakdown_json = COALESCE(cost_breakdown_json, ?),
+        about_sections_json = COALESCE(about_sections_json, ?),
+        updated_at = ?
+    WHERE id = ?
+  `)
+
+  const galleryImages = [
+    '/images/properties/gallery/exterior.webp',
+    '/images/properties/gallery/living-room.webp',
+    '/images/properties/gallery/kitchen.webp',
+    '/images/properties/gallery/bedroom.webp',
+    '/images/properties/gallery/bathroom-shower.webp',
+  ]
 
   properties.forEach((property) => {
     const [
       id, category, location, state, lga, rent, buy, shortlet,
       bedrooms, bathrooms, area, furnished, virtualTour, image,
     ] = property
+
+    const costBreakdown = {
+      annual_rent: rent,
+      agency_fee: Math.round(rent * 0.1),
+      legal_fee: 50000,
+      caution_deposit: Math.round(rent * 0.5),
+      service_charge: 100000,
+      total:
+        rent +
+        Math.round(rent * 0.1) +
+        50000 +
+        Math.round(rent * 0.5) +
+        100000,
+    }
+    const aboutSections = [
+      {
+        title: 'Specifications',
+        items: [
+          `${bedrooms} bedroom${bedrooms === 1 ? '' : 's'}`,
+          `${bathrooms} bathroom${bathrooms === 1 ? '' : 's'}`,
+          `${area} living space`,
+          furnished ? 'Furnished' : 'Unfurnished',
+        ],
+      },
+      {
+        title: 'Power and utilities',
+        items: ['24/7 power supply', 'Water treatment plant', 'Prepaid meter'],
+      },
+      {
+        title: 'Building and security',
+        items: ['Gated compound', 'CCTV coverage', 'On-site security'],
+      },
+      {
+        title: 'Location and accessibility',
+        items: [
+          `Located in ${lga}, ${state}`,
+          'Close to major roads',
+          'Near shopping centers',
+        ],
+      },
+      {
+        title: 'Interior features',
+        items: ['Modern finishes', 'Fitted kitchen', 'Wardrobes'],
+      },
+      {
+        title: 'Neighborhood',
+        items: ['Quiet area', 'Good road network', 'Near schools and hospitals'],
+      },
+    ]
+
     insertProperty.run(
       id, category, location, state, lga,
       rent * 100, buy * 100, shortlet * 100, bedrooms, bathrooms, area,
-      furnished, virtualTour, now, now,
+      furnished, virtualTour,
+      JSON.stringify(costBreakdown),
+      JSON.stringify(aboutSections),
+      now, now,
     )
+    updatePropertyContent.run(
+      JSON.stringify(costBreakdown),
+      JSON.stringify(aboutSections),
+      now,
+      id,
+    )
+
     insertMedia.run(
       `21111111-1111-4111-8111-${id.slice(-12)}`,
       id,
       image,
       `${category} interior at ${location}`,
+      0,
+      1,
       now,
     )
+    galleryImages.forEach((galleryImage, index) => {
+      insertMedia.run(
+        `22222222-2222-4222-8222-${id.slice(-8)}${index}`,
+        id,
+        galleryImage,
+        `${category} photo ${index + 1}`,
+        index + 1,
+        0,
+        now,
+      )
+    })
   })
 }
 

@@ -12,6 +12,7 @@ const baseCardSelect = `
     p.rent_kobo, p.buy_kobo, p.shortlet_kobo,
     p.bedrooms, p.bathrooms, p.area_text,
     p.furnished, p.has_virtual_tour,
+    p.cost_breakdown_json, p.about_sections_json,
     (
       SELECT url FROM property_media m
       WHERE m.property_id = p.id AND m.kind = 'image' AND m.is_primary = 1
@@ -171,6 +172,19 @@ export function getProperty(db, propertyId) {
     ORDER BY sort_order, created_at, id
   `).all(propertyId)
 
+  let costBreakdown = null
+  let aboutSections = null
+  try {
+    if (row.cost_breakdown_json) costBreakdown = JSON.parse(row.cost_breakdown_json)
+  } catch {
+    costBreakdown = null
+  }
+  try {
+    if (row.about_sections_json) aboutSections = JSON.parse(row.about_sections_json)
+  } catch {
+    aboutSections = null
+  }
+
   return {
     ...toPropertyCard(row),
     media: mediaRows.map((media) => ({
@@ -181,7 +195,7 @@ export function getProperty(db, propertyId) {
       sort_order: media.sort_order,
       is_primary: Boolean(media.is_primary),
     })),
-    cost_breakdown: null,
-    about_sections: null,
+    cost_breakdown: costBreakdown,
+    about_sections: aboutSections,
   }
 }

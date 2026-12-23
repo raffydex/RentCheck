@@ -177,6 +177,44 @@
   line-height: 1.4;
 }
 
+.rc-home-notification-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.rc-home-notification-item {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--rc-color-border);
+  border-radius: 0.75rem;
+  background: var(--rc-color-page);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rc-home-notification-item strong {
+  display: block;
+  font-size: var(--rc-font-size-sm);
+  font-weight: 600;
+}
+
+.rc-home-notification-item span {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--rc-color-text-muted);
+  font-size: var(--rc-font-size-xs);
+  line-height: 1.35;
+}
+
+.rc-home-notification-item.is-read {
+  opacity: 0.6;
+}
+
 .rc-home-notification-preference {
   display: flex;
   align-items: center;

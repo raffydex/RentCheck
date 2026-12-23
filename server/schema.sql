@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS properties (
   has_virtual_tour INTEGER NOT NULL DEFAULT 0,
   agent_id TEXT REFERENCES users(id),
   agent_display_name TEXT,
+  cost_breakdown_json TEXT,
+  about_sections_json TEXT,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'hidden', 'archived')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -152,3 +154,15 @@ CREATE TABLE IF NOT EXISTS email_verification_codes (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_verification_codes_user ON email_verification_codes(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  inspection_id TEXT REFERENCES inspections(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  read_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);

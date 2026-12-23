@@ -19,6 +19,7 @@ import PropertyDetailsScreen from './PropertyDetailsScreen.jsx'
 import { getCurrentSession, logoutAccount } from '../api/auth.js'
 import { getProperty } from '../api/properties.js'
 import { listSavedProperties, saveProperty, unsaveProperty } from '../api/saved.js'
+import { listNotifications, markNotificationRead } from '../api/notifications.js'
 import {
   cancelInspection as cancelInspectionRequest,
   createInspection,
@@ -207,6 +208,7 @@ function OnboardingExperience() {
   const [homeNavigationRequest, setHomeNavigationRequest] = useState(null)
   const navigationRequestIdRef = useRef(0)
   const [savedPropertyIds, setSavedPropertyIds] = useState([])
+  const [notifications, setNotifications] = useState([])
   const [activeProperty, setActiveProperty] = useState(null)
   const [activeListingMode, setActiveListingMode] = useState('Rent')
   const [sessionData, setSessionData] = useState(null)
@@ -242,6 +244,12 @@ function OnboardingExperience() {
     const inspection = await createInspection({ propertyId, date, time, areaIds })
     setInspections((currentInspections) => [inspection, ...currentInspections])
     setSavedPropertiesOnly(false)
+    try {
+      const result = await listNotifications()
+      setNotifications(result.items ?? [])
+    } catch (error) {
+      console.warn('Unable to load notifications.', error)
+    }
     return inspection
   }
 
@@ -252,6 +260,12 @@ function OnboardingExperience() {
         inspection.id === inspectionId ? updatedInspection : inspection,
       ),
     )
+    try {
+      const result = await listNotifications()
+      setNotifications(result.items ?? [])
+    } catch (error) {
+      console.warn('Unable to load notifications.', error)
+    }
     return updatedInspection
   }
 
@@ -451,11 +465,12 @@ function OnboardingExperience() {
     }
 
     let active = true
-    Promise.all([listSavedProperties(), listInspections()])
-      .then(([savedResult, inspectionResult]) => {
+    Promise.all([listSavedProperties(), listInspections(), listNotifications()])
+      .then(([savedResult, inspectionResult, notificationResult]) => {
         if (!active) return
         setSavedPropertyIds(savedResult.items.map(({ id }) => id))
         setInspections(inspectionResult.items)
+        setNotifications(notificationResult.items ?? [])
       })
       .catch((error) => {
         console.warn('Unable to load account data.', error)
@@ -576,8 +591,25 @@ function OnboardingExperience() {
         onNotificationsPreferenceChange={(value) =>
           handlePreferenceChange('notifications_enabled', value)
         }
-        onOpenProperty={(property, listingMode) => {
-          setActiveProperty(property)
+        notifications={notifications}
+        onMarkNotificationRead={async (notificationId) => {
+          await markNotificationRead(notificationId)
+          setNotifications((current) =>
+            current.map((notification) =>
+              notification.id === notificationId
+                ? { ...notification, readAt: new Date().toISOString() }
+                : notification,
+            ),
+          )
+        }}
+        onOpenProperty={async (property, listingMode) => {
+          try {
+            const fullProperty = await getProperty(property.id)
+            setActiveProperty(fullProperty)
+          } catch (error) {
+            console.warn('Unable to load property details.', error)
+            setActiveProperty(property)
+          }
           setActiveListingMode(listingMode)
           setActiveScreen('property-details')
         }}

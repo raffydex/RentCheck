@@ -290,7 +290,21 @@ function PropertySummary({
   )
 }
 
-function AboutSections() {
+function AboutSections({ sections }) {
+  if (!Array.isArray(sections) || sections.length === 0) {
+    return (
+      <section
+        id="property-about-panel"
+        className="rc-details-about-card"
+        role="tabpanel"
+        aria-labelledby="property-about-tab"
+      >
+        <h2>About this property</h2>
+        <p className="rc-details-empty-state">Not provided</p>
+      </section>
+    )
+  }
+
   return (
     <section
       id="property-about-panel"
@@ -299,12 +313,43 @@ function AboutSections() {
       aria-labelledby="property-about-tab"
     >
       <h2>About this property</h2>
-      <p className="rc-details-empty-state">Not provided</p>
+      {sections.map((section) => (
+        <div className="rc-details-about-section" key={section.title}>
+          <h3>{section.title}</h3>
+          <ul>
+            {(section.items || []).map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </section>
   )
 }
 
-function CostBreakdown() {
+function CostBreakdown({ costBreakdown }) {
+  if (!costBreakdown) {
+    return (
+      <section
+        id="property-cost-panel"
+        className="rc-details-cost-card"
+        role="tabpanel"
+        aria-labelledby="property-cost-tab"
+      >
+        <h2>Rental cost breakdown</h2>
+        <p className="rc-details-empty-state">Not provided</p>
+      </section>
+    )
+  }
+
+  const rows = [
+    ['Annual rent', costBreakdown.annual_rent],
+    ['Agency fee', costBreakdown.agency_fee],
+    ['Legal fee', costBreakdown.legal_fee],
+    ['Caution deposit', costBreakdown.caution_deposit],
+    ['Service charge', costBreakdown.service_charge],
+  ]
+
   return (
     <section
       id="property-cost-panel"
@@ -313,7 +358,18 @@ function CostBreakdown() {
       aria-labelledby="property-cost-tab"
     >
       <h2>Rental cost breakdown</h2>
-      <p className="rc-details-empty-state">Not provided</p>
+      <dl className="rc-details-cost-list">
+        {rows.map(([label, value]) => (
+          <div className="rc-details-cost-row" key={label}>
+            <dt>{label}</dt>
+            <dd>₦ {Number(value).toLocaleString('en-NG')}</dd>
+          </div>
+        ))}
+        <div className="rc-details-cost-row rc-details-cost-row--total">
+          <dt>Total</dt>
+          <dd>₦ {Number(costBreakdown.total).toLocaleString('en-NG')}</dd>
+        </div>
+      </dl>
     </section>
   )
 }
@@ -361,15 +417,19 @@ function PropertyDetailsScreen({
   onToggleSaved,
 }) {
   const scrollContainerRef = useRef(null)
-  const propertyKey = property?.id ?? property?.images
-  const hasPropertyImages =
-    Array.isArray(property?.images) && property.images.length > 0
-  const galleryPhotos = hasPropertyImages
-    ? property.images
-    : property?.image
-      ? [{ src: property.image, alt: `${property.category} property` }]
-      : samplePropertyGallery
-  const isThumbnailGallery = !hasPropertyImages && Boolean(property?.image)
+  const propertyKey = property?.id ?? property?.image
+  const mediaImages = Array.isArray(property?.media)
+    ? property.media
+        .filter((item) => item.kind === 'image')
+        .map((item) => ({ src: item.url, alt: item.alt_text }))
+    : []
+  const galleryPhotos =
+    mediaImages.length > 0
+      ? mediaImages
+      : property?.image
+        ? [{ src: property.image, alt: `${property?.category ?? 'Property'} property` }]
+        : samplePropertyGallery
+  const isThumbnailGallery = mediaImages.length === 0 && Boolean(property?.image)
   const isPropertySaved =
     Boolean(property?.id) && savedIds.includes(property.id)
   const togglePropertySaved = () => {
@@ -522,7 +582,11 @@ function PropertyDetailsScreen({
           </button>
         </div>
 
-        {activeTab === 'about' ? <AboutSections /> : <CostBreakdown />}
+        {activeTab === 'about' ? (
+          <AboutSections sections={property?.about_sections} />
+        ) : (
+          <CostBreakdown costBreakdown={property?.cost_breakdown} />
+        )}
 
         <section className="rc-details-remote-card">
           <div className="rc-details-video-icon">

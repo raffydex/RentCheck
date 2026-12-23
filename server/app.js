@@ -14,6 +14,7 @@ import * as catalog from './modules/catalog.js'
 import * as inspections from './modules/inspections.js'
 import * as profile from './modules/profile.js'
 import * as saved from './modules/saved.js'
+import * as notifications from './modules/notifications.js'
 
 function compilePattern(pathPattern) {
   const names = []
@@ -69,6 +70,9 @@ const routes = [
   route('POST', '/api/inspections', inspections.createInspection, { body: 'json' }),
   route('POST', '/api/inspections/:id/cancel', inspections.cancelInspection),
   route('GET', '/api/inspections/:id', inspections.getInspection),
+
+  route('GET', '/api/notifications', notifications.listNotifications),
+  route('PATCH', '/api/notifications/:id/read', notifications.markNotificationRead, { body: 'none' }),
 ]
 
 function applyCors(req, res, config) {

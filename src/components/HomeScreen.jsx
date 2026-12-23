@@ -155,6 +155,8 @@ function ProfileHeader({
   onCloseNotifications,
   onNotificationPreferenceChange,
   profile,
+  notifications = [],
+  onMarkNotificationRead,
 }) {
   const notificationButtonRef = useRef(null)
   const notificationPanelRef = useRef(null)
@@ -233,10 +235,27 @@ function ProfileHeader({
           ref={notificationPanelRef}
         >
           <h2>In-app notifications</h2>
-          <div className="rc-home-notification-empty" role="status">
-            <strong>No new notifications</strong>
-            <p>RentCheck updates about your home search will appear here.</p>
-          </div>
+          {notifications.length === 0 ? (
+            <div className="rc-home-notification-empty" role="status">
+              <strong>No new notifications</strong>
+              <p>RentCheck updates about your inspections will appear here.</p>
+            </div>
+          ) : (
+            <ul className="rc-home-notification-list">
+              {notifications.map((notification) => (
+                <li key={notification.id}>
+                  <button
+                    type="button"
+                    className={`rc-home-notification-item${notification.readAt ? ' is-read' : ''}`}
+                    onClick={() => onMarkNotificationRead?.(notification.id)}
+                  >
+                    <strong>{notification.title}</strong>
+                    <span>{notification.body}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <label className="rc-home-notification-preference">
             <span>
               <strong>
@@ -792,6 +811,8 @@ function HomeScreen({
   onInspectionPreferenceChange = noop,
   notificationsEnabled = false,
   onNotificationsPreferenceChange = noop,
+  notifications = [],
+  onMarkNotificationRead = noop,
   activeNavItem = 'home',
   onActiveNavChange = noop,
   savedOnly = false,
@@ -1167,6 +1188,8 @@ function HomeScreen({
             }
             onCloseNotifications={() => setNotificationsOpen(false)}
             onNotificationPreferenceChange={onNotificationsPreferenceChange}
+            notifications={notifications}
+            onMarkNotificationRead={onMarkNotificationRead}
           />
           <SearchPanel
             listingMode={listingMode}
