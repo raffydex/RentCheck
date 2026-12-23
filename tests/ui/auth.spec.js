@@ -17,14 +17,10 @@ test('sign up, verify the email code, and reach Home', async ({ page }) => {
   await page.locator('#signup-email').fill(email)
   await page.locator('#signup-password').fill('password123')
   await page.locator('#signup-confirm-password').fill('password123')
-  const registerResponsePromise = page.waitForResponse((response) =>
-    response.url().includes('/api/auth/register') &&
-    response.request().method() === 'POST',
-  )
+  const registerResponsePromise = page.waitForResponse('**/api/auth/register')
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
 
-  const registerResponse = await registerResponsePromise
-  const { dev_code: code } = await registerResponse.json()
+  const { dev_code: code } = await (await registerResponsePromise).json()
 
   await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible()
   for (let index = 0; index < code.length; index += 1) {
@@ -69,14 +65,10 @@ test('reset the password with an email code and log in with it', async ({ page, 
   await expect(page.getByRole('heading', { name: 'Forgot Password?' })).toBeVisible()
   await page.locator('#forgot-email').fill(user.email)
 
-  const resetResponsePromise = page.waitForResponse((response) =>
-    response.url().includes('/api/auth/forgot-password') &&
-    response.request().method() === 'POST',
-  )
+  const resetResponsePromise = page.waitForResponse('**/api/auth/forgot-password')
   await page.getByRole('button', { name: 'Send code' }).click()
 
-  const resetResponse = await resetResponsePromise
-  const { dev_code: code } = await resetResponse.json()
+  const { dev_code: code } = await (await resetResponsePromise).json()
 
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
   for (let index = 0; index < code.length; index += 1) {

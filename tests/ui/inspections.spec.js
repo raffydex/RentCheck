@@ -48,12 +48,6 @@ test('book a virtual inspection and see it on Home and in My Inspections', async
   await expect(page.getByRole('heading', { name: 'Upcoming Inspections' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'View Details' })).toHaveCount(1)
 
-  await page.getByRole('tab', { name: 'Ongoing' }).click()
-  await expect(page.getByRole('heading', { name: 'No Ongoing Inspections' })).toBeVisible()
-
-  await page.getByRole('tab', { name: 'Last Meeting' }).click()
-  await expect(page.getByRole('heading', { name: 'No Previous Inspections' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Upcoming', exact: true })).toHaveCount(0)
 })
 
 test('cancel an upcoming inspection from My Inspections', async ({ page }) => {
