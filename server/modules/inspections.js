@@ -60,8 +60,10 @@ async function syncInspectionStatuses(db, config, now = new Date()) {
   const startingRows = db.prepare(`
     SELECT id, user_id, property_name_snapshot
     FROM inspections
-    WHERE status = 'upcoming' AND unixepoch(starts_at) <= ?
-  `).all(nowSeconds)
+    WHERE status = 'upcoming'
+      AND unixepoch(starts_at) <= ?
+      AND unixepoch(starts_at) + ? > ?
+  `).all(nowSeconds, inspectionDurationSeconds, nowSeconds)
 
   db.prepare(`
     UPDATE inspections
