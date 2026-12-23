@@ -17,7 +17,7 @@ export function readConfig(env = process.env) {
     nodeEnv,
     isProduction,
     host: env.API_HOST ?? '0.0.0.0',
-    port: readPositiveInteger(env.API_PORT, 4000),
+    port: readPositiveInteger(env.PORT ?? env.API_PORT, 4000),
     dbPath: env.DATABASE_PATH ?? path.join(serverDir, 'data', 'rentcheck.db'),
     uploadsDir: env.UPLOADS_DIR ?? path.join(serverDir, 'uploads'),
     distDir: env.DIST_DIR ?? path.join(projectRoot, 'dist'),
