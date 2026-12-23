@@ -89,28 +89,22 @@ export function seedDatabase(db) {
       rent_kobo, buy_kobo, shortlet_kobo, bedrooms, bathrooms, area_text,
       furnished, has_virtual_tour, agent_display_name, cost_breakdown_json,
       about_sections_json, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Babalola Samuel', ?, ?, 'active', ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Babalola Samuel', NULL, NULL, 'active', ?, ?)
   `)
   const insertMedia = db.prepare(`
     INSERT OR IGNORE INTO property_media (
       id, property_id, kind, url, alt_text, sort_order, is_primary, created_at
     ) VALUES (?, ?, 'image', ?, ?, ?, ?, ?)
   `)
-  const updatePropertyContent = db.prepare(`
-    UPDATE properties
-    SET cost_breakdown_json = COALESCE(cost_breakdown_json, ?),
-        about_sections_json = COALESCE(about_sections_json, ?),
-        updated_at = ?
-    WHERE id = ?
-  `)
 
-  const galleryImages = [
-    '/images/properties/gallery/exterior.webp',
-    '/images/properties/gallery/living-room.webp',
-    '/images/properties/gallery/kitchen.webp',
-    '/images/properties/gallery/bedroom.webp',
-    '/images/properties/gallery/bathroom-shower.webp',
-  ]
+  // One-time cleanup of shared sample gallery rows and fake per-listing content
+  // from older databases. Guarded so it cannot wipe real listing content later.
+  const currentVersion = db.prepare('PRAGMA user_version').get().user_version
+  if (currentVersion < 1) {
+    db.prepare("DELETE FROM property_media WHERE url LIKE '/images/properties/gallery/%'").run()
+    db.prepare('UPDATE properties SET cost_breakdown_json = NULL, about_sections_json = NULL').run()
+    db.exec('PRAGMA user_version = 1')
+  }
 
   properties.forEach((property) => {
     const [
@@ -118,68 +112,11 @@ export function seedDatabase(db) {
       bedrooms, bathrooms, area, furnished, virtualTour, image,
     ] = property
 
-    const costBreakdown = {
-      annual_rent: rent,
-      agency_fee: Math.round(rent * 0.1),
-      legal_fee: 50000,
-      caution_deposit: Math.round(rent * 0.5),
-      service_charge: 100000,
-      total:
-        rent +
-        Math.round(rent * 0.1) +
-        50000 +
-        Math.round(rent * 0.5) +
-        100000,
-    }
-    const aboutSections = [
-      {
-        title: 'Specifications',
-        items: [
-          `${bedrooms} bedroom${bedrooms === 1 ? '' : 's'}`,
-          `${bathrooms} bathroom${bathrooms === 1 ? '' : 's'}`,
-          `${area} living space`,
-          furnished ? 'Furnished' : 'Unfurnished',
-        ],
-      },
-      {
-        title: 'Power and utilities',
-        items: ['24/7 power supply', 'Water treatment plant', 'Prepaid meter'],
-      },
-      {
-        title: 'Building and security',
-        items: ['Gated compound', 'CCTV coverage', 'On-site security'],
-      },
-      {
-        title: 'Location and accessibility',
-        items: [
-          `Located in ${lga}, ${state}`,
-          'Close to major roads',
-          'Near shopping centers',
-        ],
-      },
-      {
-        title: 'Interior features',
-        items: ['Modern finishes', 'Fitted kitchen', 'Wardrobes'],
-      },
-      {
-        title: 'Neighborhood',
-        items: ['Quiet area', 'Good road network', 'Near schools and hospitals'],
-      },
-    ]
-
     insertProperty.run(
       id, category, location, state, lga,
       rent * 100, buy * 100, shortlet * 100, bedrooms, bathrooms, area,
       furnished, virtualTour,
-      JSON.stringify(costBreakdown),
-      JSON.stringify(aboutSections),
       now, now,
-    )
-    updatePropertyContent.run(
-      JSON.stringify(costBreakdown),
-      JSON.stringify(aboutSections),
-      now,
-      id,
     )
 
     insertMedia.run(
@@ -191,17 +128,6 @@ export function seedDatabase(db) {
       1,
       now,
     )
-    galleryImages.forEach((galleryImage, index) => {
-      insertMedia.run(
-        `22222222-2222-4222-8222-${id.slice(-8)}${index}`,
-        id,
-        galleryImage,
-        `${category} photo ${index + 1}`,
-        index + 1,
-        0,
-        now,
-      )
-    })
   })
 }
 
