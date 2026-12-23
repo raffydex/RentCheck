@@ -65,6 +65,15 @@ function ensureSchemaMigrations(db) {
   if (!propertyColumns.some((column) => column.name === 'about_sections_json')) {
     db.exec('ALTER TABLE properties ADD COLUMN about_sections_json TEXT')
   }
+
+  // One-time removal of shared sample gallery rows and fake per-listing content
+  // from older databases. Guarded so it cannot wipe real listing content later.
+  const currentVersion = db.prepare('PRAGMA user_version').get().user_version
+  if (currentVersion < 1) {
+    db.prepare("DELETE FROM property_media WHERE url LIKE '/images/properties/gallery/%'").run()
+    db.prepare('UPDATE properties SET cost_breakdown_json = NULL, about_sections_json = NULL').run()
+    db.exec('PRAGMA user_version = 1')
+  }
 }
 
 export function seedDatabase(db) {
@@ -96,15 +105,6 @@ export function seedDatabase(db) {
       id, property_id, kind, url, alt_text, sort_order, is_primary, created_at
     ) VALUES (?, ?, 'image', ?, ?, ?, ?, ?)
   `)
-
-  // One-time cleanup of shared sample gallery rows and fake per-listing content
-  // from older databases. Guarded so it cannot wipe real listing content later.
-  const currentVersion = db.prepare('PRAGMA user_version').get().user_version
-  if (currentVersion < 1) {
-    db.prepare("DELETE FROM property_media WHERE url LIKE '/images/properties/gallery/%'").run()
-    db.prepare('UPDATE properties SET cost_breakdown_json = NULL, about_sections_json = NULL').run()
-    db.exec('PRAGMA user_version = 1')
-  }
 
   properties.forEach((property) => {
     const [
