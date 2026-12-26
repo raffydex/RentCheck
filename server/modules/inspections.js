@@ -55,22 +55,31 @@ async function getInspectionRow(db, inspectionId) {
 // Move bookings through their lifecycle: upcoming -> ongoing at starts_at,
 // then ongoing -> completed one hour later.
 export async function syncInspectionStatuses(db, emailSender, now = new Date()) {
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000)
+
   const startingResult = await db.query(`
     SELECT id, user_id, property_name_snapshot
     FROM inspections
     WHERE status = 'upcoming'
       AND starts_at <= $1
-      AND starts_at + interval '1 hour' > $1
-  `, [now])
+      AND starts_at > $2
+  `, [now, oneHourAgo])
 
-  await db.query(`
-    UPDATE inspections
-    SET status = 'completed',
-      completed_at = starts_at + interval '1 hour',
-      updated_at = $1
+  const finishedResult = await db.query(`
+    SELECT id, starts_at
+    FROM inspections
     WHERE status IN ('upcoming', 'ongoing')
-      AND starts_at + interval '1 hour' <= $1
-  `, [now])
+      AND starts_at <= $1
+  `, [oneHourAgo])
+
+  for (const row of finishedResult.rows) {
+    const completedAt = new Date(new Date(row.starts_at).getTime() + 60 * 60 * 1000)
+    await db.query(`
+      UPDATE inspections
+      SET status = 'completed', completed_at = $1, updated_at = $2
+      WHERE id = $3
+    `, [completedAt, now, row.id])
+  }
 
   await db.query(`
     UPDATE inspections

@@ -1,6 +1,6 @@
 # RentCheck
 
-RentCheck is a rental and property discovery app for Nigeria. The frontend uses React 19, Vite 7, and plain CSS. Phase 1 adds a Node.js API with PostgreSQL and connects the existing screens to it. Avatars use Cloudflare R2 in production and local storage in development.
+RentCheck is a rental and property discovery app for Nigeria. The frontend uses React 19, Vite 7, and plain CSS. Phase 1 adds a Node.js API with PostgreSQL and connects the existing screens to it. When `DATABASE_URL` is empty, the API uses SQLite files instead. Avatars use Cloudflare R2 when configured and local storage otherwise.
 
 ## Run locally
 
@@ -10,7 +10,7 @@ Install packages once:
 npm ci
 ```
 
-Set `DATABASE_URL` to a PostgreSQL connection string, then start the API on port 4000:
+Set `DATABASE_URL` to a PostgreSQL connection string, or leave it empty to use the local SQLite file at `server/data/rentcheck.db`. Then start the API on port 4000:
 
 ```bash
 npm run api
@@ -38,7 +38,13 @@ npm run build
 npm start
 ```
 
-The API serves the built frontend from `dist` and the API from the same port. In production, set `AUTH_SECRET`, `NODE_ENV=production`, `DATABASE_URL`, and the R2 storage variables.
+The API serves the built frontend from `dist` and the API from the same port. In production, set `AUTH_SECRET` and `NODE_ENV=production`. Set `DATABASE_URL` to use PostgreSQL. When it is empty, the API uses SQLite at `DATABASE_PATH` (default `server/data/rentcheck.db`). Set the R2 variables to store avatars in R2. Without R2, avatars use local storage in `UPLOADS_DIR`.
+
+## Render Free preview (zero cost)
+
+The preview works without PostgreSQL and R2. Leave `DATABASE_URL` empty and do not set the R2 variables. The API starts with SQLite at `server/data/rentcheck.db` and local avatar storage at `server/uploads`.
+
+Render Free has no persistent disk. Accounts, saved items, bookings, and avatars can disappear after a restart or redeploy. For durable data, set `DATABASE_URL` to a free PostgreSQL database and set the R2 variables.
 
 ## Environment variables
 
@@ -49,8 +55,9 @@ Copy values into your shell or a local `.env` file. The API scripts read `.env` 
 | `NODE_ENV` | Set to `production` for production mode. Default: `development`. |
 | `API_PORT` | API port. Default: `4000`. |
 | `API_HOST` | API bind address. Default: `0.0.0.0`. |
-| `DATABASE_URL` | PostgreSQL connection string. Use the pooled Neon URL for the app. Required. |
-| `STORAGE_DRIVER` | `r2` or `local`. Default: `r2` when `R2_BUCKET` is set, otherwise `local`. Production requires `r2`. |
+| `DATABASE_URL` | PostgreSQL connection string. Use the pooled Neon URL for the app. Optional. When empty, the API uses SQLite. |
+| `DATABASE_PATH` | SQLite database file used when `DATABASE_URL` is empty. Default: `server/data/rentcheck.db`. |
+| `STORAGE_DRIVER` | `r2` or `local`. Default: `r2` when `R2_BUCKET` is set, otherwise `local`. Production allows `local` as a fallback. |
 | `R2_ACCOUNT_ID` | Cloudflare account ID for R2. |
 | `R2_BUCKET` | Private R2 bucket name for avatars. |
 | `R2_ACCESS_KEY_ID` | R2 API token access key ID. |
@@ -144,7 +151,7 @@ Connected Accounts:
 
 Render setup:
 
-1. In the Render service, open **Environment** and add `APP_URL`, `AUTH_SECRET`, `GOOGLE_AUTH_ENABLED`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `APPLE_AUTH_ENABLED`, `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, and `APPLE_REDIRECT_URI`.
+1. In the Render service, open **Environment** and add `APP_URL`, `AUTH_SECRET`, `GOOGLE_AUTH_ENABLED`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `APPLE_AUTH_ENABLED`, `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, and `APPLE_REDIRECT_URI`. Leave `DATABASE_URL` and the R2 variables unset for the zero-cost SQLite and local storage fallback.
 2. Keep `GOOGLE_AUTH_ENABLED` and `APPLE_AUTH_ENABLED` at `false` until both credentials and callback URLs are correct.
 3. For `APPLE_PRIVATE_KEY`, paste the full `.p8` contents. Replace real line breaks with `\n` so the value is one line, or paste the key as a multiline value in Render. The server accepts both forms. Never commit the key to Git.
 4. Save the variables, then check the startup log line `OAuth providers: Google configured, Apple configured`.
@@ -163,7 +170,7 @@ npm run test:ui
 npm run build
 ```
 
-`npm run test:server` runs 30 tests against embedded PostgreSQL test databases:
+`npm run test:server` runs 37 tests against embedded PostgreSQL test databases. Set `TEST_DATABASE_DRIVER=sqlite` to run the same tests against SQLite; the migration test always uses PostgreSQL.
 
 - Phase 1 API flow: signup, email verification, login, profile, preferences, avatar upload, saved properties, booking with areas, overlapping bookings, cancel, ownership checks, and logout.
 - Password reset by email code, including session revoke and code reuse.
@@ -173,9 +180,10 @@ npm run build
 - Signup rollback when the verification email cannot be sent.
 - R2 storage put, get, and delete behavior.
 - SQLite-to-PostgreSQL and avatar migration.
+- SQLite fallback: old data upgrade in place, data kept after restart, production startup with local storage when R2 is not set, and full SQLite flow tests for registration, login, sessions, property browsing, saved properties, booking, OAuth identity creation and lookup, Connected Accounts, reauthentication, and Set Password.
 - OAuth: Google and Apple new accounts, second logins, Apple `form_post` and first-login name, missing name, private relay email, existing-account linking, duplicate prevention, both providers on one account, signed-in linking, invalid/expired state, cancelled and failed flows, bad ID tokens, missing credentials, provider enable/disable switches, Connected Accounts listing, reauthentication by password and by provider, setting a password for OAuth-only accounts, disconnect rules, last-method protection, production cookie flags, and logout.
 
-`npm run test:ui` builds the frontend, starts the API on port 4173 with an embedded test database and in-memory avatar storage, and runs Playwright tests for signup, email verification, password reset, login, search, save, booking, cancel, My Inspections, and OAuth buttons/error redirects. Install the browser once with `npx playwright install chromium`. The tests read email codes from the API responses in dev mode.
+`npm run test:ui` builds the frontend, starts the API on port 4173 with an embedded test database and in-memory avatar storage, and runs Playwright tests for signup, email verification, password reset, login, search, save, booking, cancel, My Inspections, OAuth buttons/error redirects, and setting a password for OAuth-only accounts. Install the browser once with `npx playwright install chromium`. The tests read email codes from the API responses in dev mode.
 
 ## Migrate SQLite data
 

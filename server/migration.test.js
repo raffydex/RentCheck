@@ -111,7 +111,7 @@ test('migration copies SQLite rows and avatar files into PostgreSQL and object s
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-migration-'))
   const sqlitePath = path.join(tempDir, 'rentcheck.db')
   const uploadsDir = path.join(tempDir, 'uploads')
-  const db = await createTestDatabase({ seed: false })
+  const db = await createTestDatabase({ seed: false, driver: 'postgres' })
   const storage = createMemoryStorage()
   const logger = { log() {} }
 

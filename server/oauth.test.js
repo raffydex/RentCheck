@@ -318,8 +318,8 @@ test('Google sign-in creates an account with PKCE, state, nonce, and session, th
     assert.equal(secondMe.body.user.first_name, 'Ada')
     const counts = (await app.db.query(`
       SELECT
-        (SELECT COUNT(*)::int FROM users) AS users,
-        (SELECT COUNT(*)::int FROM user_identities) AS identities
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM users) AS users,
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM user_identities) AS identities
     `)).rows[0]
     assert.deepEqual(counts, { users: 1, identities: 1 })
 
@@ -349,7 +349,7 @@ test('Google sign-in without an email claim still works for an existing identity
     const me = await secondClient('/api/auth/me')
     assert.equal(me.status, 200)
     assert.equal(me.body.user.email, email)
-    assert.equal((await app.db.query('SELECT COUNT(*)::int AS count FROM users')).rows[0].count, 1)
+    assert.equal((await app.db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM users')).rows[0].count, 1)
     const storedIdentity = (await app.db.query(
       "SELECT provider_email, email_verified FROM user_identities WHERE provider_user_id = 'google-sub-no-email'",
     )).rows[0]
@@ -387,8 +387,8 @@ test('Existing verified email is linked without a duplicate or profile overwrite
 
     const counts = (await app.db.query(`
       SELECT
-        (SELECT COUNT(*)::int FROM users) AS users,
-        (SELECT COUNT(*)::int FROM user_identities) AS identities
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM users) AS users,
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM user_identities) AS identities
     `)).rows[0]
     assert.deepEqual(counts, { users: 1, identities: 1 })
 
@@ -428,8 +428,8 @@ test('Unverified local accounts and unverified provider emails are not auto-link
     })
     assert.equal(redirectError(unverifiedLocal.callback), 'account_unverified')
     assert.equal((await googleClient('/api/auth/me')).status, 401)
-    assert.equal((await app.db.query('SELECT COUNT(*)::int AS count FROM user_identities')).rows[0].count, 0)
-    assert.equal((await app.db.query('SELECT COUNT(*)::int AS count FROM users')).rows[0].count, 1)
+    assert.equal((await app.db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM user_identities')).rows[0].count, 0)
+    assert.equal((await app.db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM users')).rows[0].count, 1)
 
     const unverifiedProviderClient = app.newClient()
     const providerEmail = 'not-verified@example.com'
@@ -440,7 +440,7 @@ test('Unverified local accounts and unverified provider emails are not auto-link
     })
     assert.equal(redirectError(unverifiedProvider.callback), 'email_unverified')
     assert.equal(
-      (await app.db.query('SELECT COUNT(*)::int AS count FROM users WHERE email = $1', [providerEmail])).rows[0].count,
+      (await app.db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM users WHERE email = $1', [providerEmail])).rows[0].count,
       0,
     )
 
@@ -451,7 +451,7 @@ test('Unverified local accounts and unverified provider emails are not auto-link
       emailVerified: undefined,
     })
     assert.equal(redirectError(missingEmail.callback), 'email_unavailable')
-    assert.equal((await app.db.query('SELECT COUNT(*)::int AS count FROM users')).rows[0].count, 1)
+    assert.equal((await app.db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM users')).rows[0].count, 1)
   } finally {
     await app.closeAll()
   }
@@ -528,8 +528,8 @@ test('Apple form_post sign-in creates an account, supports private relay, and ha
     assert.equal(secondMe.body.user.last_name, 'Okafor')
     const counts = (await app.db.query(`
       SELECT
-        (SELECT COUNT(*)::int FROM users) AS users,
-        (SELECT COUNT(*)::int FROM user_identities) AS identities
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM users) AS users,
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM user_identities) AS identities
     `)).rows[0]
     assert.deepEqual(counts, { users: 1, identities: 1 })
 
@@ -572,7 +572,7 @@ test('One RentCheck account supports both Google and Apple identities', async ()
       [userId],
     )).rows
     assert.deepEqual(identities.map((row) => row.provider), ['apple', 'google'])
-    assert.equal((await app.db.query('SELECT COUNT(*)::int AS count FROM users')).rows[0].count, 1)
+    assert.equal((await app.db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM users')).rows[0].count, 1)
   } finally {
     await app.closeAll()
   }
@@ -748,7 +748,7 @@ test('OAuth rejects invalid state, expired transactions, cancellation, provider 
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     })
     assert.equal(redirectError(appleInvalid), 'invalid_id_token')
-    assert.equal((await app.db.query('SELECT COUNT(*)::int AS count FROM users')).rows[0].count, 0)
+    assert.equal((await app.db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM users')).rows[0].count, 0)
   } finally {
     await app.closeAll()
   }
@@ -893,7 +893,7 @@ test('Connected Accounts lists providers, requires reauthentication, and disconn
     assert.equal(disconnected.status, 200)
     assert.deepEqual(disconnected.body, { disconnected: 'google' })
     assert.equal(
-      (await app.db.query('SELECT COUNT(*)::int AS count FROM user_identities')).rows[0].count,
+      (await app.db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM user_identities')).rows[0].count,
       0,
     )
 
@@ -1036,7 +1036,7 @@ test('A second identity from the same provider is rejected clearly and account e
     )
     assert.equal(redirectError(loginConflict), 'provider_already_connected')
     assert.equal(
-      (await app.db.query("SELECT COUNT(*)::int AS count FROM user_identities WHERE provider_user_id = 'google-second'")).rows[0].count,
+      (await app.db.query("SELECT CAST(COUNT(*) AS INTEGER) AS count FROM user_identities WHERE provider_user_id = 'google-second'")).rows[0].count,
       0,
     )
 

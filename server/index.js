@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { createApp } from './app.js'
 import { readConfig } from './config.js'
 import { openDatabase } from './db.js'
@@ -11,16 +12,11 @@ if (config.isProduction && !config.authSecret) {
   console.error('AUTH_SECRET must be set in production.')
   process.exit(1)
 }
-if (!config.databaseUrl) {
-  console.error('DATABASE_URL must be set.')
-  process.exit(1)
-}
-if (config.isProduction && config.storageDriver !== 'r2') {
-  console.error('R2 storage must be configured in production.')
-  process.exit(1)
-}
 
-const db = await openDatabase(config.databaseUrl)
+const db = await openDatabase({ databaseUrl: config.databaseUrl, dbPath: config.dbPath })
+if (config.storageDriver === 'local') {
+  fs.mkdirSync(config.uploadsDir, { recursive: true })
+}
 const storage = createStorage(config)
 const emailSender = createEmailSender(config)
 const handleApi = createApp({ db, config, emailSender, storage })
@@ -28,6 +24,8 @@ const server = createHttpServer({ handleApi, distDir: config.distDir })
 
 server.listen(config.port, config.host, () => {
   console.log(`RentCheck API listening on http://${config.host}:${config.port}`)
+  console.log(`Database: ${db.driver === 'sqlite' ? 'SQLite' : 'PostgreSQL'}`)
+  console.log(`Avatar storage: ${config.storageDriver}`)
   console.log(
     `OAuth providers: Google ${providerStatus(config, 'google')}, Apple ${providerStatus(config, 'apple')}`,
   )

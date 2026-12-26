@@ -651,9 +651,9 @@ test('Registration rolls back when the verification email cannot be sent', async
     assert.equal(register.status, 502)
     assert.equal(register.body.error.code, 'EMAIL_SEND_FAILED')
 
-    const userCount = (await db.query('SELECT COUNT(*)::int AS count FROM users')).rows[0].count
+    const userCount = (await db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM users')).rows[0].count
     assert.equal(userCount, 0)
-    const codeCount = (await db.query('SELECT COUNT(*)::int AS count FROM email_verification_codes')).rows[0].count
+    const codeCount = (await db.query('SELECT CAST(COUNT(*) AS INTEGER) AS count FROM email_verification_codes')).rows[0].count
     assert.equal(codeCount, 0)
   } finally {
     await closeAll()

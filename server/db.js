@@ -2,12 +2,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
 import pg from 'pg'
 
 const { Pool } = pg
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url))
 const schemaPath = path.join(serverDir, 'schema.sql')
+const sqliteSchemaPath = path.join(serverDir, 'schema.sqlite.sql')
 
 const roles = ['seeker', 'landlord', 'agent', 'admin']
 
@@ -38,6 +40,16 @@ const properties = [
   ['11111111-1111-4111-8111-111111111106', 'Apartment', 'Ikoyi, Lagos', 'Lagos', 'Eti-Osa', 1200000, 125000000, 90000, 2, 2, '1,240 ft²', 1, 1, '/images/properties/apartment-1.webp'],
   ['11111111-1111-4111-8111-111111111107', 'Duplex', 'Victoria Island, Lagos', 'Lagos', 'Eti-Osa', 2400000, 235000000, 150000, 3, 3, '2,100 ft²', 0, 1, '/images/properties/duplex-1.webp'],
 ]
+
+const sqliteBooleanColumns = new Set([
+  'furnished',
+  'has_virtual_tour',
+  'is_active',
+  'is_primary',
+  'inspection_interest',
+  'notifications_enabled',
+  'email_verified',
+])
 
 export function createPool(connectionString, options = {}) {
   const pool = new Pool({
@@ -77,10 +89,11 @@ export async function withTransaction(db, callback) {
   }
 }
 
-export async function openDatabase(connectionString) {
+export async function openPostgresDatabase(connectionString) {
   const db = createPool(connectionString)
   try {
     await initializeDatabase(db)
+    db.driver = 'postgres'
     return db
   } catch (error) {
     await db.end()
@@ -88,9 +101,209 @@ export async function openDatabase(connectionString) {
   }
 }
 
+export async function openDatabase({ databaseUrl = '', dbPath = '' } = {}) {
+  const postgresUrl = String(databaseUrl ?? '').trim()
+  if (postgresUrl) return openPostgresDatabase(postgresUrl)
+  if (dbPath) return openSqliteDatabase(dbPath)
+  throw new Error('Set DATABASE_URL for PostgreSQL or DATABASE_PATH for SQLite.')
+}
+
 export async function initializeDatabase(db) {
   await applySchema(db)
   await seedDatabase(db)
+}
+
+function convertSqliteRow(row) {
+  const result = {}
+  for (const key of Object.keys(row)) {
+    const value = row[key]
+    result[key] = sqliteBooleanColumns.has(key) && value !== null ? Boolean(value) : value
+  }
+  return result
+}
+
+function toSqliteParam(value) {
+  if (value === undefined || value === null) return null
+  if (value instanceof Date) return value.toISOString()
+  if (typeof value === 'boolean') return value ? 1 : 0
+  return value
+}
+
+function translateSqliteSql(text) {
+  const order = []
+  const sql = text.replace(/\$(\d+)/g, (_, index) => {
+    order.push(Number(index) - 1)
+    return '?'
+  })
+  return { sql, order }
+}
+
+function normalizeSqliteError(error) {
+  if (/UNIQUE constraint failed/i.test(error?.message ?? '')) {
+    const duplicate = new Error(error.message)
+    duplicate.code = '23505'
+    return duplicate
+  }
+  return error
+}
+
+function createSqliteClient(raw) {
+  async function query(text, params = []) {
+    const trimmed = text.trim()
+    if (/^(BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b/i.test(trimmed)) {
+      raw.exec(trimmed)
+      return { rows: [], rowCount: 0 }
+    }
+
+    const { sql, order } = translateSqliteSql(text)
+    const values = order.map((index) => toSqliteParam(params[index]))
+    try {
+      if (/^(SELECT|WITH|PRAGMA)\b/i.test(trimmed)) {
+        const rows = raw.prepare(sql).all(...values).map(convertSqliteRow)
+        return { rows, rowCount: rows.length }
+      }
+      const info = raw.prepare(sql).run(...values)
+      return { rows: [], rowCount: Number(info.changes ?? 0) }
+    } catch (error) {
+      throw normalizeSqliteError(error)
+    }
+  }
+  return { query }
+}
+
+function createSqliteDatabase(raw) {
+  const client = createSqliteClient(raw)
+  let txTail = Promise.resolve()
+  let txActive = false
+  let txDone = Promise.resolve()
+  let finishTransaction = () => {}
+
+  function connect() {
+    const previous = txTail
+    let releaseTurn = () => {}
+    const turn = new Promise((resolve) => {
+      releaseTurn = resolve
+    })
+    txTail = previous.then(() => turn)
+
+    return previous.then(() => {
+      txActive = true
+      txDone = new Promise((resolve) => {
+        finishTransaction = resolve
+      })
+      return {
+        query: client.query,
+        release() {
+          txActive = false
+          finishTransaction()
+          releaseTurn()
+        },
+      }
+    })
+  }
+
+  async function query(text, params = []) {
+    if (txActive) await txDone
+    return client.query(text, params)
+  }
+
+  return {
+    driver: 'sqlite',
+    query,
+    connect,
+    async end() {
+      if (txActive) await txDone
+      raw.close()
+    },
+  }
+}
+
+function tableColumns(raw, table) {
+  return raw.prepare(`PRAGMA table_info("${table}")`).all()
+}
+
+function rebuildUsersTable(raw) {
+  raw.exec('PRAGMA foreign_keys = OFF')
+  try {
+    raw.exec('BEGIN')
+    raw.exec(`
+      CREATE TABLE users_migrated (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT,
+        email_verified_at TEXT,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO users_migrated (id, email, password_hash, email_verified_at, status, created_at, updated_at)
+      SELECT id, email, password_hash, email_verified_at, status, created_at, updated_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_migrated RENAME TO users;
+    `)
+    raw.exec('COMMIT')
+  } catch (error) {
+    raw.exec('ROLLBACK')
+    throw error
+  } finally {
+    raw.exec('PRAGMA foreign_keys = ON')
+  }
+}
+
+function ensureSqliteMigrations(raw) {
+  const codeColumns = tableColumns(raw, 'email_verification_codes')
+  if (!codeColumns.some((column) => column.name === 'purpose')) {
+    raw.exec("ALTER TABLE email_verification_codes ADD COLUMN purpose TEXT NOT NULL DEFAULT 'verify'")
+  }
+  const propertyColumns = tableColumns(raw, 'properties')
+  if (!propertyColumns.some((column) => column.name === 'cost_breakdown_json')) {
+    raw.exec('ALTER TABLE properties ADD COLUMN cost_breakdown_json TEXT')
+  }
+  if (!propertyColumns.some((column) => column.name === 'about_sections_json')) {
+    raw.exec('ALTER TABLE properties ADD COLUMN about_sections_json TEXT')
+  }
+  const sessionColumns = tableColumns(raw, 'sessions')
+  if (!sessionColumns.some((column) => column.name === 'reauthenticated_at')) {
+    raw.exec('ALTER TABLE sessions ADD COLUMN reauthenticated_at TEXT')
+  }
+  const userColumns = tableColumns(raw, 'users')
+  const passwordColumn = userColumns.find((column) => column.name === 'password_hash')
+  if (passwordColumn && passwordColumn.notnull === 1) {
+    rebuildUsersTable(raw)
+  }
+}
+
+function checkSqliteForeignKeys(raw) {
+  const violations = raw.prepare('PRAGMA foreign_key_check').all()
+  if (violations.length > 0) {
+    const first = violations[0]
+    throw new Error(
+      `SQLite foreign key check failed after migration: ${violations.length} violation(s) (table ${first.table}, row ${first.rowid} references missing parent ${first.parent}).`,
+    )
+  }
+}
+
+export async function openSqliteDatabase(dbPath, { seed = true } = {}) {
+  if (dbPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true })
+  }
+
+  const raw = new DatabaseSync(dbPath)
+  try {
+    raw.exec('PRAGMA foreign_keys = ON')
+    if (dbPath !== ':memory:') {
+      raw.exec('PRAGMA journal_mode = WAL')
+    }
+    raw.exec(fs.readFileSync(sqliteSchemaPath, 'utf8'))
+    ensureSqliteMigrations(raw)
+    checkSqliteForeignKeys(raw)
+    const db = createSqliteDatabase(raw)
+    if (seed) await seedDatabase(db)
+    return db
+  } catch (error) {
+    raw.close()
+    throw error
+  }
 }
 
 export async function seedDatabase(db) {

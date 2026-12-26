@@ -43,8 +43,8 @@ Low-cost default: local disk on a persistent volume for staging. Move to R2 befo
 - [ ] Set `COOKIE_SECURE=true`.
 - [ ] Set `TRUST_PROXY` to the number of proxy hops.
 - [ ] Set `FRONTEND_ORIGIN` to the staging URL.
-- [ ] Confirm `DATABASE_URL` points to the PostgreSQL database.
-- [ ] Confirm `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` are set.
+- [ ] For durable data, confirm `DATABASE_URL` points to the PostgreSQL database. For the zero-cost Render Free preview, leave it empty to use SQLite (temporary on Render Free).
+- [ ] For durable avatars, confirm `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` are set. Leave them empty to use local storage (temporary on Render Free).
 - [ ] Set `APP_URL=https://rentcheck-preview.onrender.com`.
 - [ ] Set `GOOGLE_AUTH_ENABLED=false` and `APPLE_AUTH_ENABLED=false` until credentials are ready.
 - [ ] Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI=https://rentcheck-preview.onrender.com/api/auth/oauth/google/callback`. Then set `GOOGLE_AUTH_ENABLED=true`.

@@ -135,8 +135,8 @@ export async function listProperties(db, searchParams) {
   }
 
   const whereSql = `WHERE ${conditions.join(' AND ')}`
-  const countResult = await db.query(`SELECT COUNT(*)::int AS count FROM properties p ${whereSql}`, params)
-  const total = countResult.rows[0].count
+  const countResult = await db.query(`SELECT CAST(COUNT(*) AS INTEGER) AS count FROM properties p ${whereSql}`, params)
+  const total = Number(countResult.rows[0].count)
   const offsetParam = addParam((page - 1) * pageSize)
   const limitParam = addParam(pageSize)
   const { rows } = await db.query(`

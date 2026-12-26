@@ -18,7 +18,7 @@ test('seeded listings have per-property content and one primary image', async ()
       assert.ok(Array.isArray(JSON.parse(property.about_sections_json)), `missing about sections for ${id}`)
 
       const media = (await db.query(
-        'SELECT COUNT(*)::int AS count FROM property_media WHERE property_id = $1',
+        'SELECT CAST(COUNT(*) AS INTEGER) AS count FROM property_media WHERE property_id = $1',
         [id],
       )).rows[0].count
       assert.equal(media, 1, `expected one primary image for ${id}`)

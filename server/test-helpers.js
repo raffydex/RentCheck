@@ -2,10 +2,17 @@ import http from 'node:http'
 import { PGlite } from '@electric-sql/pglite'
 import { createApp } from './app.js'
 import { readConfig } from './config.js'
-import { initializeDatabase } from './db.js'
+import { initializeDatabase, openSqliteDatabase } from './db.js'
 import { createMemoryStorage } from './lib/storage.js'
 
-export async function createTestDatabase({ seed = true } = {}) {
+export async function createTestDatabase({ seed = true, driver = process.env.TEST_DATABASE_DRIVER ?? 'postgres' } = {}) {
+  if (driver === 'sqlite') {
+    return openSqliteDatabase(':memory:', { seed })
+  }
+  if (driver !== 'postgres') {
+    throw new Error(`Unsupported test database driver: ${driver}`)
+  }
+
   const pg = new PGlite()
   const client = {
     async query(text, params = []) {
@@ -20,6 +27,7 @@ export async function createTestDatabase({ seed = true } = {}) {
   }
 
   const db = {
+    driver: 'postgres',
     query: (text, params) => client.query(text, params),
     connect: async () => client,
     end: async () => pg.close(),
