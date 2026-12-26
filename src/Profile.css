@@ -442,6 +442,150 @@
   color: var(--rc-color-surface);
 }
 
+.rc-connected-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+}
+
+.rc-connected-row + .rc-connected-row {
+  border-top: 1px solid var(--rc-color-border);
+}
+
+.rc-connected-logo {
+  display: grid;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 1px solid var(--rc-color-border);
+  border-radius: 50%;
+  background: var(--rc-color-surface);
+}
+
+.rc-connected-logo svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.rc-connected-logo .rc-apple-icon {
+  color: #000;
+}
+
+.rc-connected-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.rc-connected-copy strong {
+  font-size: var(--rc-font-size-sm);
+  font-weight: 600;
+}
+
+.rc-connected-copy > span {
+  overflow-wrap: anywhere;
+  color: var(--rc-color-text-muted);
+  font-size: var(--rc-font-size-xs);
+  line-height: 1.35;
+}
+
+.rc-connected-copy .rc-connected-hint {
+  margin-top: 0.125rem;
+  color: #9b1c13;
+}
+
+.rc-connected-action {
+  flex: 0 0 auto;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--rc-color-teal);
+  border-radius: var(--rc-radius-pill);
+  background: var(--rc-color-surface);
+  color: var(--rc-color-teal);
+  font-size: var(--rc-font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rc-connected-action:hover:not(:disabled) {
+  background: var(--rc-color-teal-soft);
+}
+
+.rc-connected-action:focus-visible {
+  outline: 2px solid var(--rc-color-teal);
+  outline-offset: 2px;
+}
+
+.rc-connected-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rc-connected-action--disconnect {
+  border-color: var(--rc-color-border);
+  color: #b42318;
+}
+
+.rc-connected-status,
+.rc-connected-error {
+  padding: 0.75rem 1rem;
+  margin: 0;
+  font-size: var(--rc-font-size-xs);
+  line-height: 1.35;
+}
+
+.rc-connected-error {
+  color: #9b1c13;
+}
+
+.rc-connected-error-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.rc-connected-error-block .rc-connected-error {
+  padding: 0;
+}
+
+.rc-connected-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.rc-connected-dialog-body p {
+  margin: 0;
+}
+
+.rc-connected-reauth-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.rc-connected-reauth-actions .rc-social-button {
+  width: 100%;
+  min-height: 2.75rem;
+}
+
+.rc-connected-password-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.rc-connected-password-form .rc-profile-logout-actions {
+  margin-top: 0.125rem;
+}
+
 @media (max-width: 22rem) {
   .rc-profile-scroll {
     padding-right: 0.75rem;

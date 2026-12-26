@@ -1,68 +1,33 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import http from 'node:http'
-import os from 'node:os'
-import path from 'node:path'
 import test from 'node:test'
-import { createApp } from './app.js'
-import { readConfig } from './config.js'
-import { openDatabase } from './db.js'
-
-function createClient(baseUrl) {
-  let cookie = ''
-
-  async function request(pathname, options = {}) {
-    const headers = { ...(options.headers ?? {}) }
-    if (options.body !== undefined && !options.rawBody) {
-      headers['Content-Type'] = 'application/json'
-    }
-    if (cookie) headers.Cookie = cookie
-
-    const response = await fetch(`${baseUrl}${pathname}`, {
-      method: options.method ?? 'GET',
-      headers,
-      body: options.rawBody ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
-    })
-
-    const setCookie = response.headers.get('set-cookie')
-    if (setCookie) cookie = setCookie.split(';')[0]
-    const text = await response.text()
-    let body = null
-    if (text) {
-      try {
-        body = JSON.parse(text)
-      } catch {
-        body = text
-      }
-    }
-    return { status: response.status, body, text, headers: response.headers }
-  }
-
-  return request
-}
+import { createTestContext, createTestDatabase, startTestServer } from './test-helpers.js'
 
 function futureDate(days = 2) {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 }
 
+async function setupApp({ emailSender, configOverrides = {} } = {}) {
+  const db = await createTestDatabase()
+  const { config, storage } = createTestContext(configOverrides)
+  const started = await startTestServer({ db, config, storage, emailSender })
+  return {
+    db,
+    config,
+    storage,
+    ...started,
+    closeAll: async () => {
+      await started.close()
+      await db.end()
+    },
+  }
+}
+
 test('Phase 1 backend acceptance flow', async () => {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-'))
-  const config = readConfig({
-    NODE_ENV: 'test',
-    DATABASE_PATH: path.join(tempDir, 'test.db'),
-    UPLOADS_DIR: path.join(tempDir, 'uploads'),
-    AUTH_SECRET: 'test-secret',
-    EXPOSE_DEV_CODE: 'true',
-  })
-  const db = openDatabase(config.dbPath)
   const sentCodes = []
   const emailSender = async ({ to, code }) => {
     sentCodes.push({ to, code })
   }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { baseUrl, request, closeAll } = await setupApp({ emailSender })
 
   try {
     const health = await request('/api/health')
@@ -206,6 +171,16 @@ test('Phase 1 backend acceptance flow', async () => {
     assert.equal(avatarFile.status, 200)
     assert.equal(avatarFile.headers.get('content-type'), 'image/png')
 
+    const replacement = await request('/api/profile/avatar', {
+      method: 'POST',
+      rawBody: avatarBytes,
+      headers: { 'Content-Type': 'image/png' },
+    })
+    assert.equal(replacement.status, 200)
+    assert.notEqual(replacement.body.avatar_url, avatar.body.avatar_url)
+    assert.equal((await fetch(`${baseUrl}${avatar.body.avatar_url}`)).status, 404)
+    assert.equal((await fetch(`${baseUrl}${replacement.body.avatar_url}`)).status, 200)
+
     const save = await request(`/api/saved-properties/${duplex.id}`, { method: 'POST' })
     assert.equal(save.status, 201)
     const saveAgain = await request(`/api/saved-properties/${duplex.id}`, { method: 'POST' })
@@ -331,7 +306,6 @@ test('Phase 1 backend acceptance flow', async () => {
     const wrongOwner = await request(`/api/inspections/${firstBooking.body.id}`)
     assert.equal(wrongOwner.status, 403)
 
-
     const logout = await request('/api/auth/logout', { method: 'POST' })
     assert.equal(logout.status, 204)
     const afterLogout = await request('/api/auth/me')
@@ -339,32 +313,18 @@ test('Phase 1 backend acceptance flow', async () => {
     const savedAfterLogout = await request('/api/saved-properties')
     assert.equal(savedAfterLogout.status, 401)
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await closeAll()
   }
 })
 
 test('Password reset flow sends a reset code and replaces the password', async () => {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-reset-'))
-  const config = readConfig({
-    NODE_ENV: 'test',
-    DATABASE_PATH: path.join(tempDir, 'test.db'),
-    UPLOADS_DIR: path.join(tempDir, 'uploads'),
-    AUTH_SECRET: 'test-secret',
-    EXPOSE_DEV_CODE: 'true',
-  })
-  const db = openDatabase(config.dbPath)
   const sentEmails = []
   let failEmail = false
   const emailSender = async (message) => {
     if (failEmail) throw new Error('Email service is down')
     sentEmails.push(message)
   }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { request, closeAll } = await setupApp({ emailSender })
 
   try {
     const email = 'reset@example.com'
@@ -462,30 +422,16 @@ test('Password reset flow sends a reset code and replaces the password', async (
     assert.equal(newPasswordLogin.status, 200)
     assert.equal(newPasswordLogin.body.user.email, email)
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await closeAll()
   }
 })
 
 test('Suspended accounts cannot verify, resend, log in, or reset a password', async () => {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-suspended-'))
-  const config = readConfig({
-    NODE_ENV: 'test',
-    DATABASE_PATH: path.join(tempDir, 'test.db'),
-    UPLOADS_DIR: path.join(tempDir, 'uploads'),
-    AUTH_SECRET: 'test-secret',
-    EXPOSE_DEV_CODE: 'true',
-  })
-  const db = openDatabase(config.dbPath)
   const sentEmails = []
   const emailSender = async (message) => {
     sentEmails.push(message)
   }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { db, request, closeAll } = await setupApp({ emailSender })
 
   try {
     const unverifiedEmail = 'suspended-unverified@example.com'
@@ -500,7 +446,7 @@ test('Suspended accounts cannot verify, resend, log in, or reset a password', as
     })
     assert.equal(register.status, 201)
     const signupCode = sentEmails.filter((item) => item.to === unverifiedEmail).at(-1).code
-    db.prepare("UPDATE users SET status = 'suspended' WHERE email = ?").run(unverifiedEmail)
+    await db.query("UPDATE users SET status = 'suspended' WHERE email = $1", [unverifiedEmail])
 
     const mailCountBeforeResend = sentEmails.length
     const suspendedResend = await request('/api/auth/resend-code', {
@@ -516,9 +462,10 @@ test('Suspended accounts cannot verify, resend, log in, or reset a password', as
     })
     assert.equal(suspendedVerify.status, 400)
     assert.equal(suspendedVerify.body.error.code, 'INVALID_CODE')
-    const unverifiedRow = db.prepare(
-      'SELECT email_verified_at FROM users WHERE email = ?',
-    ).get(unverifiedEmail)
+    const unverifiedRow = (await db.query(
+      'SELECT email_verified_at FROM users WHERE email = $1',
+      [unverifiedEmail],
+    )).rows[0]
     assert.equal(unverifiedRow.email_verified_at, null)
 
     const suspendedUnverifiedLogin = await request('/api/auth/login', {
@@ -552,7 +499,7 @@ test('Suspended accounts cannot verify, resend, log in, or reset a password', as
     assert.equal(forgotBeforeSuspend.status, 200)
     const resetCode = sentEmails.filter((item) => item.to === verifiedEmail).at(-1).code
 
-    db.prepare("UPDATE users SET status = 'suspended' WHERE email = ?").run(verifiedEmail)
+    await db.query("UPDATE users SET status = 'suspended' WHERE email = $1", [verifiedEmail])
 
     const mailCountAfterSuspend = sentEmails.length
     const suspendedForgot = await request('/api/auth/forgot-password', {
@@ -578,30 +525,16 @@ test('Suspended accounts cannot verify, resend, log in, or reset a password', as
     })
     assert.equal(suspendedVerifiedLogin.status, 401)
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await closeAll()
   }
 })
 
 test('Inspection lifecycle moves bookings to ongoing and completed', async () => {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-lifecycle-'))
-  const config = readConfig({
-    NODE_ENV: 'test',
-    DATABASE_PATH: path.join(tempDir, 'test.db'),
-    UPLOADS_DIR: path.join(tempDir, 'uploads'),
-    AUTH_SECRET: 'test-secret',
-    EXPOSE_DEV_CODE: 'true',
-  })
-  const db = openDatabase(config.dbPath)
   const sentEmails = []
   const emailSender = async (message) => {
     sentEmails.push(message)
   }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { db, request, closeAll } = await setupApp({ emailSender })
 
   try {
     const email = 'lifecycle@example.com'
@@ -629,20 +562,19 @@ test('Inspection lifecycle moves bookings to ongoing and completed', async () =>
     const now = Date.now()
     const nowIso = new Date(now).toISOString()
 
-    const insertInspection = db.prepare(`
-      INSERT INTO inspections (
-        id, user_id, property_id, status, date, time, starts_at, time_slot_id,
-        property_name_snapshot, property_category_snapshot, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, '11:00 AM', ?, 2, 'Lekki Phase 1, Lagos', 'Self Contain', ?, ?)
-    `)
-    const insert = (id, status, startsAt) => {
-      insertInspection.run(id, userId, propertyId, status, startsAt.slice(0, 10), startsAt, nowIso, nowIso)
+    const insertInspection = async (id, status, startsAt) => {
+      await db.query(`
+        INSERT INTO inspections (
+          id, user_id, property_id, status, date, time, starts_at, time_slot_id,
+          property_name_snapshot, property_category_snapshot, created_at, updated_at
+        ) VALUES ($1, $2, $3, $4, $5, '11:00 AM', $6, 2, 'Lekki Phase 1, Lagos', 'Self Contain', $7, $8)
+      `, [id, userId, propertyId, status, startsAt.slice(0, 10), startsAt, nowIso, nowIso])
     }
 
     const ongoingStartsAt = new Date(now - 10 * 60 * 1000).toISOString()
     const completedStartsAt = new Date(now - 2 * 60 * 60 * 1000).toISOString()
-    insert('lifecycle-ongoing', 'upcoming', ongoingStartsAt)
-    insert('lifecycle-completed', 'upcoming', completedStartsAt)
+    await insertInspection('lifecycle-ongoing', 'upcoming', ongoingStartsAt)
+    await insertInspection('lifecycle-completed', 'upcoming', completedStartsAt)
 
     const list = await request('/api/inspections')
     assert.equal(list.status, 200)
@@ -652,34 +584,16 @@ test('Inspection lifecycle moves bookings to ongoing and completed', async () =>
     assert.equal(byId['lifecycle-completed'].status, 'completed')
     assert.ok(byId['lifecycle-completed'].completedAt)
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await closeAll()
   }
 })
 
 test('Rate limiting reads the client address from the trusted proxy chain', async () => {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-proxy-'))
+  const db = await createTestDatabase()
   const servers = []
-  const startServer = async (name, trustProxy) => {
-    const config = readConfig({
-      NODE_ENV: 'test',
-      DATABASE_PATH: path.join(tempDir, `${name}.db`),
-      UPLOADS_DIR: path.join(tempDir, 'uploads'),
-      AUTH_SECRET: 'test-secret',
-      EXPOSE_DEV_CODE: 'true',
-      TRUST_PROXY: trustProxy,
-    })
-    const db = openDatabase(config.dbPath)
-    const server = http.createServer(createApp({ db, config, emailSender: async () => {} }))
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-    const entry = {
-      request: createClient(`http://127.0.0.1:${server.address().port}`),
-      close: async () => {
-        await new Promise((resolve) => server.close(resolve))
-        db.close()
-      },
-    }
+  const startServer = async (trustProxy) => {
+    const { config, storage } = createTestContext({ TRUST_PROXY: trustProxy })
+    const entry = await startTestServer({ db, config, storage, emailSender: async () => {} })
     servers.push(entry)
     return entry
   }
@@ -701,11 +615,11 @@ test('Rate limiting reads the client address from the trusted proxy chain', asyn
   }
 
   try {
-    const untrusted = await startServer('untrusted', '0')
+    const untrusted = await startServer('0')
     await exhaust(untrusted.request, '203.0.113.20')
     assert.equal((await login(untrusted.request, '203.0.113.21')).status, 429)
 
-    const twoProxies = await startServer('two-proxies', '2')
+    const twoProxies = await startServer('2')
     await exhaust(twoProxies.request, '198.51.100.50, 203.0.113.30, 10.0.0.2')
     assert.equal((await login(twoProxies.request, '198.51.100.51, 203.0.113.30, 10.0.0.2')).status, 429)
     assert.equal((await login(twoProxies.request, '198.51.100.50, 203.0.113.31, 10.0.0.2')).status, 401)
@@ -714,27 +628,15 @@ test('Rate limiting reads the client address from the trusted proxy chain', asyn
     assert.equal((await login(twoProxies.request, '198.51.100.61')).status, 429)
   } finally {
     for (const entry of servers) await entry.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await db.end()
   }
 })
 
 test('Registration rolls back when the verification email cannot be sent', async () => {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-api-email-'))
-  const config = readConfig({
-    NODE_ENV: 'test',
-    DATABASE_PATH: path.join(tempDir, 'test.db'),
-    UPLOADS_DIR: path.join(tempDir, 'uploads'),
-    AUTH_SECRET: 'test-secret',
-    EXPOSE_DEV_CODE: 'true',
-  })
-  const db = openDatabase(config.dbPath)
   const emailSender = async () => {
     throw new Error('Email service is down')
   }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { db, request, closeAll } = await setupApp({ emailSender })
 
   try {
     const register = await request('/api/auth/register', {
@@ -749,13 +651,11 @@ test('Registration rolls back when the verification email cannot be sent', async
     assert.equal(register.status, 502)
     assert.equal(register.body.error.code, 'EMAIL_SEND_FAILED')
 
-    const userCount = db.prepare('SELECT COUNT(*) AS count FROM users').get().count
+    const userCount = (await db.query('SELECT COUNT(*)::int AS count FROM users')).rows[0].count
     assert.equal(userCount, 0)
-    const codeCount = db.prepare('SELECT COUNT(*) AS count FROM email_verification_codes').get().count
+    const codeCount = (await db.query('SELECT COUNT(*)::int AS count FROM email_verification_codes')).rows[0].count
     assert.equal(codeCount, 0)
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await closeAll()
   }
 })

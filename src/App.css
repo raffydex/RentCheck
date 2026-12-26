@@ -519,6 +519,47 @@
   fill: currentColor;
 }
 
+.rc-social-button .rc-apple-icon {
+  fill: #000;
+}
+
+.rc-social-button:hover:not(:disabled) {
+  background: var(--rc-color-teal-soft);
+}
+
+.rc-social-button:focus-visible {
+  outline: 2px solid var(--rc-color-teal);
+  outline-offset: 2px;
+}
+
+.rc-social-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.rc-social-button__spinner {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: rc-spin 0.7s linear infinite;
+}
+
+@keyframes rc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.rc-auth-unavailable {
+  margin: -0.5rem 0 0;
+  color: var(--rc-color-text-muted);
+  font-size: var(--rc-font-size-xs);
+  line-height: 1.35;
+  text-align: center;
+}
+
 .rc-social-button--icon-only {
   width: 2.25rem;
   min-width: 2.25rem;
@@ -648,6 +689,12 @@
 .rc-social-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-social-button__spinner {
+    animation: none;
+  }
 }
 
 .rc-success-screen {

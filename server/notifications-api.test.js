@@ -1,58 +1,15 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import http from 'node:http'
-import os from 'node:os'
-import path from 'node:path'
 import test from 'node:test'
-import { createApp } from './app.js'
-import { readConfig } from './config.js'
-import { openDatabase } from './db.js'
-
-function createClient(baseUrl) {
-  let cookie = ''
-  async function request(pathname, options = {}) {
-    const headers = { ...(options.headers ?? {}) }
-    if (options.body !== undefined && !options.rawBody) {
-      headers['Content-Type'] = 'application/json'
-    }
-    if (cookie) headers.Cookie = cookie
-    const response = await fetch(`${baseUrl}${pathname}`, {
-      method: options.method ?? 'GET',
-      headers,
-      body: options.rawBody ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
-    })
-    const setCookie = response.headers.get('set-cookie')
-    if (setCookie) cookie = setCookie.split(';')[0]
-    const text = await response.text()
-    let body = null
-    if (text) {
-      try {
-        body = JSON.parse(text)
-      } catch {
-        body = text
-      }
-    }
-    return { status: response.status, body, text, headers: response.headers }
-  }
-  return request
-}
+import { createTestContext, createTestDatabase, startTestServer } from './test-helpers.js'
 
 function futureDate(days = 2) {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 }
 
 async function setup(configOverrides = {}) {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rentcheck-notif-api-'))
-  const config = readConfig({
-    NODE_ENV: 'test',
-    DATABASE_PATH: path.join(tempDir, 'test.db'),
-    UPLOADS_DIR: path.join(tempDir, 'uploads'),
-    AUTH_SECRET: 'test-secret',
-    EXPOSE_DEV_CODE: 'true',
-    ...configOverrides,
-  })
-  const db = openDatabase(config.dbPath)
-  return { tempDir, config, db }
+  const db = await createTestDatabase()
+  const { config, storage } = createTestContext(configOverrides)
+  return { config, db, storage }
 }
 
 async function registerAndVerify(request, email, sentEmails) {
@@ -70,13 +27,10 @@ async function registerAndVerify(request, email, sentEmails) {
 }
 
 test('booking creates an inspection_booked notification', async () => {
-  const { tempDir, config, db } = await setup()
+  const { config, db, storage } = await setup()
   const sentEmails = []
   const emailSender = async (message) => { sentEmails.push(message) }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { request, close } = await startTestServer({ db, config, storage, emailSender })
   try {
     const email = 'booker@example.com'
     await registerAndVerify(request, email, sentEmails)
@@ -101,20 +55,16 @@ test('booking creates an inspection_booked notification', async () => {
     assert.ok(created)
     assert.equal(created.title, 'Inspection booked')
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await close()
+    await db.end()
   }
 })
 
 test('mark-read sets readAt and returns 204', async () => {
-  const { tempDir, config, db } = await setup()
+  const { config, db, storage } = await setup()
   const sentEmails = []
   const emailSender = async (message) => { sentEmails.push(message) }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { request, close } = await startTestServer({ db, config, storage, emailSender })
   try {
     const email = 'reader@example.com'
     await registerAndVerify(request, email, sentEmails)
@@ -148,29 +98,24 @@ test('mark-read sets readAt and returns 204', async () => {
     const notFound = await request('/api/notifications/00000000-0000-0000-0000-000000000000/read', { method: 'PATCH' })
     assert.equal(notFound.status, 404)
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await close()
+    await db.end()
   }
 })
 
 test('email fallback keeps the notification when email sending fails', async () => {
-  const { tempDir, config, db } = await setup()
+  const { config, db, storage } = await setup()
   const sentEmails = []
   let failEmail = false
   const emailSender = async (message) => {
     if (failEmail) throw new Error('Email service is down')
     sentEmails.push(message)
   }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { request, close } = await startTestServer({ db, config, storage, emailSender })
   try {
     const email = 'fallback@example.com'
     await registerAndVerify(request, email, sentEmails)
 
-    // Enable notifications so the email path is attempted.
     await request('/api/preferences', {
       method: 'PATCH',
       body: { notifications_enabled: true },
@@ -196,20 +141,16 @@ test('email fallback keeps the notification when email sending fails', async () 
     )
     assert.ok(created)
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await close()
+    await db.end()
   }
 })
 
 test('cancelling an inspection creates an inspection_cancelled notification', async () => {
-  const { tempDir, config, db } = await setup()
+  const { config, db, storage } = await setup()
   const sentEmails = []
   const emailSender = async (message) => { sentEmails.push(message) }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { request, close } = await startTestServer({ db, config, storage, emailSender })
   try {
     const email = 'cancel@example.com'
     await registerAndVerify(request, email, sentEmails)
@@ -235,20 +176,16 @@ test('cancelling an inspection creates an inspection_cancelled notification', as
     )
     assert.ok(cancelled)
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await close()
+    await db.end()
   }
 })
 
 test('notifications are scoped to the signed-in user', async () => {
-  const { tempDir, config, db } = await setup()
+  const { config, db, storage } = await setup()
   const sentEmails = []
   const emailSender = async (message) => { sentEmails.push(message) }
-  const server = http.createServer(createApp({ db, config, emailSender }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const request = createClient(baseUrl)
+  const { request, close } = await startTestServer({ db, config, storage, emailSender })
   try {
     const email = 'owner@example.com'
     await registerAndVerify(request, email, sentEmails)
@@ -282,8 +219,7 @@ test('notifications are scoped to the signed-in user', async () => {
     assert.equal(notifications.status, 200)
     assert.equal(notifications.body.items.length, 0)
   } finally {
-    await new Promise((resolve) => server.close(resolve))
-    db.close()
-    fs.rmSync(tempDir, { recursive: true, force: true })
+    await close()
+    await db.end()
   }
 })

@@ -12,13 +12,18 @@
     "lint": "eslint .",
     "test:server": "node --test server/*.test.js",
     "test:ui": "npm run build && playwright test",
+    "db:migrate:sqlite": "node --env-file-if-exists=.env server/scripts/migrate-sqlite-to-postgres.js",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@types/react": "^19.3.0",

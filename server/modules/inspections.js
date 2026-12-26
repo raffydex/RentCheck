@@ -8,19 +8,19 @@ import {
   watDateAndTimeToUtc,
 } from '../lib/security.js'
 import { requireAuth } from '../lib/session.js'
+import { withTransaction } from '../db.js'
 import { createNotification, hasNotification } from './notifications.js'
 
 const inspectionStatuses = new Set(['upcoming', 'ongoing', 'completed', 'cancelled'])
-const inspectionDurationSeconds = 60 * 60
 
-function formatInspection(db, row) {
-  const areas = db.prepare(`
+async function formatInspection(db, row) {
+  const areasResult = await db.query(`
     SELECT a.id, a.label
     FROM inspection_selected_areas sa
     JOIN inspection_areas a ON a.id = sa.area_id
-    WHERE sa.inspection_id = ?
+    WHERE sa.inspection_id = $1
     ORDER BY a.sort_order, a.id
-  `).all(row.id)
+  `, [row.id])
 
   return {
     id: row.id,
@@ -36,7 +36,7 @@ function formatInspection(db, row) {
     cancelledAt: row.cancelled_at,
     completedAt: row.completed_at,
     createdAt: row.created_at,
-    areas,
+    areas: areasResult.rows,
     property: {
       name: row.property_name_snapshot,
       description: row.property_category_snapshot,
@@ -47,44 +47,42 @@ function formatInspection(db, row) {
   }
 }
 
-function getInspectionRow(db, inspectionId) {
-  return db.prepare('SELECT * FROM inspections WHERE id = ?').get(inspectionId)
+async function getInspectionRow(db, inspectionId) {
+  const { rows } = await db.query('SELECT * FROM inspections WHERE id = $1', [inspectionId])
+  return rows[0]
 }
 
 // Move bookings through their lifecycle: upcoming -> ongoing at starts_at,
 // then ongoing -> completed one hour later.
 export async function syncInspectionStatuses(db, emailSender, now = new Date()) {
-  const nowSeconds = Math.floor(now.getTime() / 1000)
-  const nowIso = now.toISOString()
-
-  const startingRows = db.prepare(`
+  const startingResult = await db.query(`
     SELECT id, user_id, property_name_snapshot
     FROM inspections
     WHERE status = 'upcoming'
-      AND unixepoch(starts_at) <= ?
-      AND unixepoch(starts_at) + ? > ?
-  `).all(nowSeconds, inspectionDurationSeconds, nowSeconds)
+      AND starts_at <= $1
+      AND starts_at + interval '1 hour' > $1
+  `, [now])
 
-  db.prepare(`
+  await db.query(`
     UPDATE inspections
     SET status = 'completed',
-      completed_at = strftime('%Y-%m-%dT%H:%M:%fZ', unixepoch(starts_at) + ?, 'unixepoch'),
-      updated_at = ?
+      completed_at = starts_at + interval '1 hour',
+      updated_at = $1
     WHERE status IN ('upcoming', 'ongoing')
-      AND unixepoch(starts_at) + ? <= ?
-  `).run(inspectionDurationSeconds, nowIso, inspectionDurationSeconds, nowSeconds)
+      AND starts_at + interval '1 hour' <= $1
+  `, [now])
 
-  db.prepare(`
+  await db.query(`
     UPDATE inspections
     SET status = 'ongoing',
       started_at = COALESCE(started_at, starts_at),
-      updated_at = ?
+      updated_at = $1
     WHERE status = 'upcoming'
-      AND unixepoch(starts_at) <= ?
-  `).run(nowIso, nowSeconds)
+      AND starts_at <= $1
+  `, [now])
 
-  for (const row of startingRows) {
-    if (!hasNotification(db, row.user_id, row.id, 'inspection_starting_soon')) {
+  for (const row of startingResult.rows) {
+    if (!(await hasNotification(db, row.user_id, row.id, 'inspection_starting_soon'))) {
       await createNotification(db, emailSender, row.user_id, {
         kind: 'inspection_starting_soon',
         title: 'Inspection starting soon',
@@ -95,9 +93,9 @@ export async function syncInspectionStatuses(db, emailSender, now = new Date()) 
   }
 }
 
-function requireOwnedInspection(ctx) {
+async function requireOwnedInspection(ctx) {
   const user = requireAuth(ctx)
-  const row = getInspectionRow(ctx.db, ctx.params.id)
+  const row = await getInspectionRow(ctx.db, ctx.params.id)
   if (!row) {
     throw new ApiError(404, 'INSPECTION_NOT_FOUND', 'This inspection was not found.')
   }
@@ -107,16 +105,16 @@ function requireOwnedInspection(ctx) {
   return { user, row }
 }
 
-export function listInspectionAreas(ctx) {
-  const rows = ctx.db.prepare(`
+export async function listInspectionAreas(ctx) {
+  const { rows } = await ctx.db.query(`
     SELECT id, label FROM inspection_areas
-    WHERE is_active = 1
+    WHERE is_active = TRUE
     ORDER BY sort_order, id
-  `).all()
+  `)
   sendJson(ctx.res, 200, { items: rows })
 }
 
-export function getAvailability(ctx) {
+export async function getAvailability(ctx) {
   const propertyId = ctx.url.searchParams.get('propertyId') ?? ''
   const month = ctx.url.searchParams.get('month') ?? ''
 
@@ -131,19 +129,20 @@ export function getAvailability(ctx) {
     })
   }
 
-  const property = ctx.db.prepare(`
-    SELECT id FROM properties WHERE id = ? AND status = 'active'
-  `).get(propertyId)
-  if (!property) {
+  const propertyResult = await ctx.db.query(`
+    SELECT id FROM properties WHERE id = $1 AND status = 'active'
+  `, [propertyId])
+  if (!propertyResult.rows[0]) {
     throw new ApiError(404, 'PROPERTY_NOT_FOUND', 'This property is not available.')
   }
 
-  const slots = ctx.db.prepare(`
+  const slotsResult = await ctx.db.query(`
     SELECT id, label, start_time
     FROM inspection_time_slots
-    WHERE is_active = 1
+    WHERE is_active = TRUE
     ORDER BY start_time, id
-  `).all()
+  `)
+  const slots = slotsResult.rows
   const activeSlots = slots.map(({ id, label }) => ({ id, label }))
   const now = new Date()
   const today = todayInWat(now)
@@ -177,19 +176,20 @@ export async function listInspections(ctx) {
     })
   }
 
-  const rows = status
-    ? ctx.db.prepare(`
+  const result = status
+    ? await ctx.db.query(`
         SELECT * FROM inspections
-        WHERE user_id = ? AND status = ?
+        WHERE user_id = $1 AND status = $2
         ORDER BY created_at DESC, id DESC
-      `).all(user.id, status)
-    : ctx.db.prepare(`
+      `, [user.id, status])
+    : await ctx.db.query(`
         SELECT * FROM inspections
-        WHERE user_id = ?
+        WHERE user_id = $1
         ORDER BY created_at DESC, id DESC
-      `).all(user.id)
+      `, [user.id])
 
-  sendJson(ctx.res, 200, { items: rows.map((row) => formatInspection(ctx.db, row)) })
+  const items = await Promise.all(result.rows.map((row) => formatInspection(ctx.db, row)))
+  sendJson(ctx.res, 200, { items })
 }
 
 export async function createInspection(ctx) {
@@ -213,16 +213,17 @@ export async function createInspection(ctx) {
     throw new ApiError(400, 'INVALID_INPUT', 'Check the booking details.', fields)
   }
 
-  const property = ctx.db.prepare(`
+  const propertyResult = await ctx.db.query(`
     SELECT p.*,
       (
         SELECT url FROM property_media m
-        WHERE m.property_id = p.id AND m.kind = 'image' AND m.is_primary = 1
+        WHERE m.property_id = p.id AND m.kind = 'image' AND m.is_primary = TRUE
         ORDER BY m.sort_order, m.created_at LIMIT 1
       ) AS image_url
     FROM properties p
-    WHERE p.id = ? AND p.status = 'active'
-  `).get(propertyId)
+    WHERE p.id = $1 AND p.status = 'active'
+  `, [propertyId])
+  const property = propertyResult.rows[0]
   if (!property) {
     throw new ApiError(404, 'PROPERTY_NOT_FOUND', 'This property is not available.')
   }
@@ -234,9 +235,10 @@ export async function createInspection(ctx) {
     })
   }
 
-  const slot = ctx.db.prepare(`
-    SELECT * FROM inspection_time_slots WHERE label = ? AND is_active = 1
-  `).get(time)
+  const slotResult = await ctx.db.query(`
+    SELECT * FROM inspection_time_slots WHERE label = $1 AND is_active = TRUE
+  `, [time])
+  const slot = slotResult.rows[0]
   if (!slot) {
     throw new ApiError(400, 'INVALID_BOOKING_TIME', 'Choose an active time slot.', {
       time: 'This time slot is not available.',
@@ -251,37 +253,36 @@ export async function createInspection(ctx) {
   }
 
   const uniqueAreaIds = [...new Set(areaIds)]
-  const placeholders = uniqueAreaIds.map(() => '?').join(', ')
-  const activeAreas = ctx.db.prepare(`
+  const placeholders = uniqueAreaIds.map((_, index) => `$${index + 1}`).join(', ')
+  const activeAreasResult = await ctx.db.query(`
     SELECT id FROM inspection_areas
-    WHERE is_active = 1 AND id IN (${placeholders})
-  `).all(...uniqueAreaIds)
-  if (activeAreas.length !== uniqueAreaIds.length) {
+    WHERE is_active = TRUE AND id IN (${placeholders})
+  `, uniqueAreaIds)
+  if (activeAreasResult.rows.length !== uniqueAreaIds.length) {
     throw new ApiError(400, 'INVALID_INSPECTION_AREA', 'One or more inspection areas are not valid.', {
       areaIds: 'Choose areas from the active list.',
     })
   }
 
-  const now = new Date().toISOString()
+  const now = new Date()
   const inspectionId = randomUUID()
   const agentDisplayName = property.agent_display_name || 'Babalola Samuel'
 
-  ctx.db.exec('BEGIN')
-  try {
-    ctx.db.prepare(`
+  await withTransaction(ctx.db, async (client) => {
+    await client.query(`
       INSERT INTO inspections (
         id, user_id, property_id, status, date, time, starts_at, time_slot_id,
         agent_id, agent_display_name,
         property_name_snapshot, property_category_snapshot, property_image_snapshot,
         created_at, updated_at
-      ) VALUES (?, ?, ?, 'upcoming', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, 'upcoming', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    `, [
       inspectionId,
       user.id,
       property.id,
       date,
       slot.label,
-      startsAt.toISOString(),
+      startsAt,
       slot.id,
       property.agent_id ?? null,
       agentDisplayName,
@@ -290,41 +291,38 @@ export async function createInspection(ctx) {
       property.image_url ?? null,
       now,
       now,
-    )
+    ])
 
-    const insertArea = ctx.db.prepare(`
-      INSERT INTO inspection_selected_areas (inspection_id, area_id) VALUES (?, ?)
-    `)
-    uniqueAreaIds.forEach((areaId) => insertArea.run(inspectionId, areaId))
-    ctx.db.exec('COMMIT')
-  } catch (error) {
-    ctx.db.exec('ROLLBACK')
-    throw error
-  }
+    for (const areaId of uniqueAreaIds) {
+      await client.query(`
+        INSERT INTO inspection_selected_areas (inspection_id, area_id) VALUES ($1, $2)
+      `, [inspectionId, areaId])
+    }
+  })
 
-  const created = getInspectionRow(ctx.db, inspectionId)
+  const created = await getInspectionRow(ctx.db, inspectionId)
   await createNotification(ctx.db, ctx.emailSender, user.id, {
     kind: 'inspection_booked',
     title: 'Inspection booked',
     body: `Your virtual inspection for ${property.location_text} on ${date} at ${slot.label} is confirmed.`,
     inspectionId,
   })
-  sendJson(ctx.res, 201, formatInspection(ctx.db, created))
+  sendJson(ctx.res, 201, await formatInspection(ctx.db, created))
 }
 
 export async function cancelInspection(ctx) {
   await syncInspectionStatuses(ctx.db, ctx.emailSender)
-  const { row } = requireOwnedInspection(ctx)
+  const { row } = await requireOwnedInspection(ctx)
   if (row.status !== 'upcoming') {
     throw new ApiError(409, 'INSPECTION_NOT_CANCELLABLE', 'Only upcoming inspections can be cancelled.')
   }
 
-  const now = new Date().toISOString()
-  ctx.db.prepare(`
+  const now = new Date()
+  await ctx.db.query(`
     UPDATE inspections
-    SET status = 'cancelled', cancelled_at = ?, updated_at = ?
-    WHERE id = ?
-  `).run(now, now, row.id)
+    SET status = 'cancelled', cancelled_at = $1, updated_at = $2
+    WHERE id = $3
+  `, [now, now, row.id])
 
   await createNotification(ctx.db, ctx.emailSender, row.user_id, {
     kind: 'inspection_cancelled',
@@ -333,11 +331,11 @@ export async function cancelInspection(ctx) {
     inspectionId: row.id,
   })
 
-  sendJson(ctx.res, 200, formatInspection(ctx.db, getInspectionRow(ctx.db, row.id)))
+  sendJson(ctx.res, 200, await formatInspection(ctx.db, await getInspectionRow(ctx.db, row.id)))
 }
 
 export async function getInspection(ctx) {
   await syncInspectionStatuses(ctx.db, ctx.emailSender)
-  const { row } = requireOwnedInspection(ctx)
-  sendJson(ctx.res, 200, formatInspection(ctx.db, row))
+  const { row } = await requireOwnedInspection(ctx)
+  sendJson(ctx.res, 200, await formatInspection(ctx.db, row))
 }

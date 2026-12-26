@@ -15,7 +15,7 @@ const baseCardSelect = `
     p.cost_breakdown_json, p.about_sections_json,
     (
       SELECT url FROM property_media m
-      WHERE m.property_id = p.id AND m.kind = 'image' AND m.is_primary = 1
+      WHERE m.property_id = p.id AND m.kind = 'image' AND m.is_primary = TRUE
       ORDER BY m.sort_order, m.created_at LIMIT 1
     ) AS image_url,
     (
@@ -27,7 +27,8 @@ const baseCardSelect = `
 `
 
 function koboToNaira(value) {
-  return value === null || value === undefined ? null : Math.round(value / 100)
+  if (value === null || value === undefined) return null
+  return Math.round(Number(value) / 100)
 }
 
 export function toPropertyCard(row) {
@@ -69,7 +70,7 @@ function readBooleanFilter(value, fieldName) {
   })
 }
 
-export function listProperties(db, searchParams) {
+export async function listProperties(db, searchParams) {
   const mode = (searchParams.get('mode') ?? '').toLowerCase()
   if (mode && !modeColumns[mode]) {
     throw new ApiError(400, 'INVALID_FILTER', 'mode must be rent, buy, or shortlet.', {
@@ -102,47 +103,48 @@ export function listProperties(db, searchParams) {
 
   const conditions = ["p.status = 'active'"]
   const params = []
+  const addParam = (value) => {
+    params.push(value)
+    return `$${params.length}`
+  }
 
   if (mode) {
-    conditions.push(`p.${modeColumns[mode]} IS NOT NULL`)
+    const column = modeColumns[mode]
+    conditions.push(`p.${column} IS NOT NULL`)
     if (priceMin !== null) {
-      conditions.push(`p.${modeColumns[mode]} >= ?`)
-      params.push(priceMin * 100)
+      conditions.push(`p.${column} >= ${addParam(priceMin * 100)}`)
     }
     if (priceMax !== null) {
-      conditions.push(`p.${modeColumns[mode]} <= ?`)
-      params.push(priceMax * 100)
+      conditions.push(`p.${column} <= ${addParam(priceMax * 100)}`)
     }
   }
   if (category) {
-    conditions.push('p.category = ?')
-    params.push(category)
+    conditions.push(`p.category = ${addParam(category)}`)
   }
   if (state) {
-    conditions.push('p.state = ?')
-    params.push(state)
+    conditions.push(`p.state = ${addParam(state)}`)
   }
   if (lga) {
-    conditions.push('p.lga = ?')
-    params.push(lga)
+    conditions.push(`p.lga = ${addParam(lga)}`)
   }
   if (furnished !== null) {
-    conditions.push('p.furnished = ?')
-    params.push(furnished ? 1 : 0)
+    conditions.push(`p.furnished = ${addParam(furnished)}`)
   }
   if (virtualTour !== null) {
-    conditions.push('p.has_virtual_tour = ?')
-    params.push(virtualTour ? 1 : 0)
+    conditions.push(`p.has_virtual_tour = ${addParam(virtualTour)}`)
   }
 
   const whereSql = `WHERE ${conditions.join(' AND ')}`
-  const total = db.prepare(`SELECT COUNT(*) AS count FROM properties p ${whereSql}`).get(...params).count
-  const rows = db.prepare(`
+  const countResult = await db.query(`SELECT COUNT(*)::int AS count FROM properties p ${whereSql}`, params)
+  const total = countResult.rows[0].count
+  const offsetParam = addParam((page - 1) * pageSize)
+  const limitParam = addParam(pageSize)
+  const { rows } = await db.query(`
     ${baseCardSelect}
     ${whereSql}
     ORDER BY p.created_at, p.id
-    LIMIT ? OFFSET ?
-  `).all(...params, pageSize, (page - 1) * pageSize)
+    LIMIT ${limitParam} OFFSET ${offsetParam}
+  `, params)
 
   return {
     items: rows.map(toPropertyCard),
@@ -152,25 +154,26 @@ export function listProperties(db, searchParams) {
   }
 }
 
-export function findActiveProperty(db, propertyId) {
-  return db.prepare(`
+export async function findActiveProperty(db, propertyId) {
+  const { rows } = await db.query(`
     ${baseCardSelect}
-    WHERE p.id = ? AND p.status = 'active'
-  `).get(propertyId)
+    WHERE p.id = $1 AND p.status = 'active'
+  `, [propertyId])
+  return rows[0]
 }
 
-export function getProperty(db, propertyId) {
-  const row = findActiveProperty(db, propertyId)
+export async function getProperty(db, propertyId) {
+  const row = await findActiveProperty(db, propertyId)
   if (!row) {
     throw new ApiError(404, 'PROPERTY_NOT_FOUND', 'This property is not available.')
   }
 
-  const mediaRows = db.prepare(`
+  const mediaResult = await db.query(`
     SELECT id, kind, url, alt_text, sort_order, is_primary
     FROM property_media
-    WHERE property_id = ?
+    WHERE property_id = $1
     ORDER BY sort_order, created_at, id
-  `).all(propertyId)
+  `, [propertyId])
 
   let costBreakdown = null
   let aboutSections = null
@@ -187,7 +190,7 @@ export function getProperty(db, propertyId) {
 
   return {
     ...toPropertyCard(row),
-    media: mediaRows.map((media) => ({
+    media: mediaResult.rows.map((media) => ({
       id: media.id,
       kind: media.kind,
       url: media.url,

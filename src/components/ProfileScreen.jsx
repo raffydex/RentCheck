@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import profilePhoto from '../assets/home/profile.webp'
 import { updateProfile, uploadAvatar } from '../api/profile.js'
+import {
+  disconnectAccount,
+  getConnectedAccounts,
+  getOAuthStartUrl,
+  reauthAccount,
+  setAccountPassword,
+} from '../api/auth.js'
+import { AppleIcon, GoogleIcon } from './AuthenticationScreens.jsx'
 import { BottomNavigation } from './HomeScreen.jsx'
 import '../Home.css'
 import '../Profile.css'
@@ -30,6 +38,12 @@ const iconShapes = {
   ),
   heart: (
     <path d="M20.8 8.7c0 5.2-8.8 10.2-8.8 10.2S3.2 13.9 3.2 8.7A4.7 4.7 0 0 1 12 6.4a4.7 4.7 0 0 1 8.8 2.3Z" />
+  ),
+  lock: (
+    <>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
   ),
   help: (
     <>
@@ -105,7 +119,592 @@ function ProfileSection({ title, children }) {
   )
 }
 
-function ProfileScreen({ onNavigate, onLogout, onProfileChange, user, profile }) {
+function connectedProviderLabel(provider) {
+  if (provider === 'google') return 'Google'
+  if (provider === 'apple') return 'Apple'
+  return ''
+}
+
+function ConnectedAccountsSection({ onNotice }) {
+  const [accounts, setAccounts] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [busyProvider, setBusyProvider] = useState('')
+  const [disconnectTarget, setDisconnectTarget] = useState(null)
+  const [password, setPassword] = useState('')
+  const [dialogError, setDialogError] = useState('')
+  const [dialogBusy, setDialogBusy] = useState(false)
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState({})
+  const [passwordError, setPasswordError] = useState('')
+  const [passwordBusy, setPasswordBusy] = useState(false)
+  const dialogRef = useRef(null)
+  const passwordDialogRef = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    getConnectedAccounts()
+      .then((data) => {
+        if (!active) return
+        setAccounts(data)
+        setLoading(false)
+      })
+      .catch((error) => {
+        if (!active) return
+        setLoadError(error.message || 'Could not load connected accounts.')
+        setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [reloadKey])
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (disconnectTarget && !dialog.open) dialog.showModal()
+    else if (!disconnectTarget && dialog.open) dialog.close()
+  }, [disconnectTarget])
+
+  useEffect(() => {
+    const dialog = passwordDialogRef.current
+    if (!dialog) return
+    if (passwordDialogOpen && !dialog.open) dialog.showModal()
+    else if (!passwordDialogOpen && dialog.open) dialog.close()
+  }, [passwordDialogOpen])
+
+  const retryLoad = () => {
+    setLoading(true)
+    setLoadError('')
+    setReloadKey((key) => key + 1)
+  }
+
+  const closeDialog = () => {
+    if (dialogBusy) return
+    setDisconnectTarget(null)
+    setPassword('')
+    setDialogError('')
+  }
+
+  const connectProvider = (provider) => {
+    if (busyProvider) return
+    setBusyProvider(provider)
+    window.location.assign(getOAuthStartUrl(provider, { returnTo: 'account' }))
+  }
+
+  const openDisconnect = (row) => {
+    if (!row.can_disconnect) return
+    setPassword('')
+    setDialogError('')
+    setDisconnectTarget(row)
+  }
+
+  const removeProvider = async (provider) => {
+    setDialogBusy(true)
+    setDialogError('')
+    try {
+      await disconnectAccount(provider)
+      setDisconnectTarget(null)
+      setPassword('')
+      setReloadKey((key) => key + 1)
+      onNotice?.(`${connectedProviderLabel(provider)} disconnected.`)
+    } catch (error) {
+      setDialogError(error.message || 'Could not disconnect this provider. Try again.')
+      if (error.code === 'REAUTH_REQUIRED') {
+        setAccounts((current) => (current ? { ...current, reauthenticated: false } : current))
+      }
+      if (error.code === 'LAST_AUTH_METHOD') {
+        setReloadKey((key) => key + 1)
+      }
+    } finally {
+      setDialogBusy(false)
+    }
+  }
+
+  const handleConfirmWithPassword = async (event) => {
+    event.preventDefault()
+    if (!password) {
+      setDialogError('Enter your password.')
+      return
+    }
+    setDialogBusy(true)
+    setDialogError('')
+    try {
+      await reauthAccount({ password })
+    } catch (error) {
+      setDialogBusy(false)
+      setDialogError(error.message || 'Could not confirm your password. Try again.')
+      return
+    }
+    setAccounts((current) => (current ? { ...current, reauthenticated: true } : current))
+    if (disconnectTarget) {
+      await removeProvider(disconnectTarget.provider)
+    } else {
+      setDialogBusy(false)
+    }
+  }
+
+  const openSetPassword = () => {
+    setNewPassword('')
+    setConfirmPassword('')
+    setPasswordFieldErrors({})
+    setPasswordError('')
+    setPasswordDialogOpen(true)
+  }
+
+  const closeSetPassword = () => {
+    if (passwordBusy) return
+    setPasswordDialogOpen(false)
+    setNewPassword('')
+    setConfirmPassword('')
+    setPasswordFieldErrors({})
+    setPasswordError('')
+  }
+
+  const handleSetPasswordSubmit = async (event) => {
+    event.preventDefault()
+    const nextErrors = {}
+    if (newPassword.length > 200) nextErrors.password = 'Use 200 characters or fewer.'
+    else if (newPassword.length < 8) nextErrors.password = 'Use at least 8 characters.'
+    if (!confirmPassword) nextErrors.confirm_password = 'Enter your password again.'
+    else if (newPassword !== confirmPassword) {
+      nextErrors.confirm_password = 'The passwords do not match.'
+    }
+    setPasswordFieldErrors(nextErrors)
+    setPasswordError('')
+    if (Object.keys(nextErrors).length > 0) return
+
+    setPasswordBusy(true)
+    try {
+      await setAccountPassword({ password: newPassword })
+      setPasswordDialogOpen(false)
+      setNewPassword('')
+      setConfirmPassword('')
+      setPasswordFieldErrors({})
+      setAccounts((current) => (current ? { ...current, has_password: true } : current))
+      setReloadKey((key) => key + 1)
+      onNotice?.('Password set. You can now log in with your email and password.')
+    } catch (error) {
+      setPasswordError(error.message || 'Could not set your password. Try again.')
+      if (error.code === 'REAUTH_REQUIRED') {
+        setAccounts((current) =>
+          current ? { ...current, reauthenticated: false } : current,
+        )
+      }
+      if (error.fields) {
+        setPasswordFieldErrors((current) => ({ ...current, ...error.fields }))
+      }
+    } finally {
+      setPasswordBusy(false)
+    }
+  }
+
+  const targetLabel = disconnectTarget ? connectedProviderLabel(disconnectTarget.provider) : ''
+
+  return (
+    <>
+      <ProfileSection title="Connected Accounts">
+        {loading && (
+          <p className="rc-connected-status" role="status">
+            Loading connected accounts…
+          </p>
+        )}
+        {loadError && (
+          <div className="rc-connected-error-block">
+            <p className="rc-connected-error" role="alert">
+              {loadError}
+            </p>
+            <button className="rc-connected-action" type="button" onClick={retryLoad}>
+              Try again
+            </button>
+          </div>
+        )}
+        {!loading &&
+          !loadError &&
+          accounts &&
+          accounts.providers.map((row) => {
+            const label = connectedProviderLabel(row.provider)
+            return (
+              <div className="rc-connected-row" key={row.provider}>
+                <span
+                  className={`rc-connected-logo rc-connected-logo--${row.provider}`}
+                  aria-hidden="true"
+                >
+                  {row.provider === 'google' ? <GoogleIcon /> : <AppleIcon />}
+                </span>
+                <div className="rc-connected-copy">
+                  <strong>{label}</strong>
+                  <span>
+                    {row.connected
+                      ? `Connected${row.email ? ` · ${row.email}` : ''}`
+                      : 'Not connected'}
+                  </span>
+                  {row.connected && !row.can_disconnect && (
+                    <span className="rc-connected-hint">
+                      Set a password, or connect another sign-in method, before you disconnect this one.
+                    </span>
+                  )}
+                  {!row.connected && !row.available && (
+                    <span className="rc-connected-hint">
+                      {label} sign-in is not available right now.
+                    </span>
+                  )}
+                </div>
+                {row.connected ? (
+                  <button
+                    className="rc-connected-action rc-connected-action--disconnect"
+                    type="button"
+                    aria-label={`Disconnect ${label}`}
+                    disabled={!row.can_disconnect || Boolean(busyProvider) || dialogBusy}
+                    onClick={() => openDisconnect(row)}
+                  >
+                    Disconnect
+                  </button>
+                ) : (
+                  <button
+                    className="rc-connected-action"
+                    type="button"
+                    aria-label={`Connect ${label}`}
+                    disabled={!row.available || Boolean(busyProvider) || dialogBusy}
+                    onClick={() => connectProvider(row.provider)}
+                  >
+                    {busyProvider === row.provider ? 'Connecting…' : `Connect ${label}`}
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        {!loading && !loadError && accounts && !accounts.has_password && (
+          <div className="rc-connected-row">
+            <span className="rc-connected-logo" aria-hidden="true">
+              <ProfileIcon name="lock" size={16} />
+            </span>
+            <div className="rc-connected-copy">
+              <strong>Password</strong>
+              <span>Not set</span>
+            </div>
+            <button
+              className="rc-connected-action"
+              type="button"
+              aria-label="Set password"
+              disabled={Boolean(busyProvider) || dialogBusy || passwordBusy}
+              onClick={openSetPassword}
+            >
+              Set password
+            </button>
+          </div>
+        )}
+      </ProfileSection>
+
+      <dialog
+        ref={dialogRef}
+        className="rc-profile-logout-dialog rc-connected-dialog"
+        aria-labelledby="rc-connected-dialog-title"
+        onCancel={(event) => {
+          event.preventDefault()
+          closeDialog()
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeDialog()
+        }}
+      >
+        {disconnectTarget && accounts && (
+          <div className="rc-connected-dialog-body">
+            <h2 id="rc-connected-dialog-title">Disconnect {targetLabel}?</h2>
+            {accounts.reauthenticated ? (
+              <>
+                <p>
+                  This removes {targetLabel} as a sign-in method for your RentCheck account. You can connect it again later.
+                </p>
+                {dialogError && (
+                  <p className="rc-connected-error" role="alert">
+                    {dialogError}
+                  </p>
+                )}
+                <div className="rc-profile-logout-actions">
+                  <button
+                    className="rc-profile-logout-cancel"
+                    type="button"
+                    onClick={closeDialog}
+                    disabled={dialogBusy}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="rc-profile-logout-confirm"
+                    type="button"
+                    onClick={() => removeProvider(disconnectTarget.provider)}
+                    disabled={dialogBusy}
+                  >
+                    {dialogBusy ? 'Disconnecting…' : `Confirm disconnect ${targetLabel}`}
+                  </button>
+                </div>
+              </>
+            ) : accounts.has_password ? (
+              <form onSubmit={handleConfirmWithPassword} noValidate>
+                <p>Enter your password to confirm it is you.</p>
+                <label className="rc-profile-edit-field" htmlFor="connected-reauth-password">
+                  <span>Password</span>
+                  <input
+                    id="connected-reauth-password"
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="current-password"
+                    maxLength={200}
+                    disabled={dialogBusy}
+                    autoFocus
+                  />
+                </label>
+                {dialogError && (
+                  <p className="rc-connected-error" role="alert">
+                    {dialogError}
+                  </p>
+                )}
+                <div className="rc-profile-logout-actions">
+                  <button
+                    className="rc-profile-logout-cancel"
+                    type="button"
+                    onClick={closeDialog}
+                    disabled={dialogBusy}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="rc-profile-logout-confirm"
+                    type="submit"
+                    disabled={dialogBusy}
+                  >
+                    {dialogBusy ? 'Confirming…' : 'Confirm and disconnect'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p>
+                  For your security, confirm your identity with a connected provider before you disconnect {targetLabel}. After you confirm, select Disconnect again.
+                </p>
+                <div className="rc-connected-reauth-actions">
+                  {accounts.providers
+                    .filter((row) => row.connected)
+                    .map((row) => (
+                      <button
+                        key={row.provider}
+                        className="rc-social-button"
+                        type="button"
+                        disabled={dialogBusy || !row.available}
+                        onClick={() => {
+                          setDialogBusy(true)
+                          window.location.assign(
+                            getOAuthStartUrl(row.provider, {
+                              purpose: 'reauth',
+                              returnTo: 'account',
+                            }),
+                          )
+                        }}
+                      >
+                        {row.provider === 'google' ? <GoogleIcon /> : <AppleIcon />}
+                        <span>Continue with {connectedProviderLabel(row.provider)}</span>
+                      </button>
+                    ))}
+                </div>
+                {dialogError && (
+                  <p className="rc-connected-error" role="alert">
+                    {dialogError}
+                  </p>
+                )}
+                <div className="rc-profile-logout-actions">
+                  <button
+                    className="rc-profile-logout-cancel"
+                    type="button"
+                    onClick={closeDialog}
+                    disabled={dialogBusy}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </dialog>
+
+      <dialog
+        ref={passwordDialogRef}
+        className="rc-profile-logout-dialog rc-connected-dialog"
+        aria-labelledby="rc-set-password-title"
+        onCancel={(event) => {
+          event.preventDefault()
+          closeSetPassword()
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeSetPassword()
+        }}
+      >
+        {passwordDialogOpen && accounts && (
+          <div className="rc-connected-dialog-body">
+            <h2 id="rc-set-password-title">Set a password</h2>
+            {accounts.reauthenticated ? (
+              <form
+                className="rc-connected-password-form"
+                onSubmit={handleSetPasswordSubmit}
+                noValidate
+              >
+                <p>
+                  Add a password so you can log in with your email and disconnect a provider.
+                </p>
+                <label className="rc-profile-edit-field" htmlFor="account-new-password">
+                  <span>New password</span>
+                  <input
+                    id="account-new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={(event) => {
+                      setNewPassword(event.target.value)
+                      if (passwordFieldErrors.password) {
+                        setPasswordFieldErrors((current) => ({ ...current, password: '' }))
+                      }
+                    }}
+                    autoComplete="new-password"
+                    maxLength={200}
+                    aria-invalid={passwordFieldErrors.password ? 'true' : undefined}
+                    aria-describedby={
+                      passwordFieldErrors.password ? 'account-new-password-error' : undefined
+                    }
+                    disabled={passwordBusy}
+                    autoFocus
+                  />
+                  {passwordFieldErrors.password && (
+                    <span
+                      className="rc-profile-edit-field-error"
+                      id="account-new-password-error"
+                    >
+                      {passwordFieldErrors.password}
+                    </span>
+                  )}
+                </label>
+                <label className="rc-profile-edit-field" htmlFor="account-confirm-password">
+                  <span>Confirm password</span>
+                  <input
+                    id="account-confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(event) => {
+                      setConfirmPassword(event.target.value)
+                      if (passwordFieldErrors.confirm_password) {
+                        setPasswordFieldErrors((current) => ({
+                          ...current,
+                          confirm_password: '',
+                        }))
+                      }
+                    }}
+                    autoComplete="new-password"
+                    maxLength={200}
+                    aria-invalid={passwordFieldErrors.confirm_password ? 'true' : undefined}
+                    aria-describedby={
+                      passwordFieldErrors.confirm_password
+                        ? 'account-confirm-password-error'
+                        : undefined
+                    }
+                    disabled={passwordBusy}
+                  />
+                  {passwordFieldErrors.confirm_password && (
+                    <span
+                      className="rc-profile-edit-field-error"
+                      id="account-confirm-password-error"
+                    >
+                      {passwordFieldErrors.confirm_password}
+                    </span>
+                  )}
+                </label>
+                {passwordError && (
+                  <p className="rc-connected-error" role="alert">
+                    {passwordError}
+                  </p>
+                )}
+                <div className="rc-profile-logout-actions">
+                  <button
+                    className="rc-profile-logout-cancel"
+                    type="button"
+                    onClick={closeSetPassword}
+                    disabled={passwordBusy}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="rc-profile-logout-confirm"
+                    type="submit"
+                    disabled={passwordBusy}
+                  >
+                    {passwordBusy ? 'Saving…' : 'Save password'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p>
+                  For your security, confirm your identity with a connected provider before you set a password. After you confirm, select Set password again.
+                </p>
+                <div className="rc-connected-reauth-actions">
+                  {accounts.providers
+                    .filter((row) => row.connected)
+                    .map((row) => (
+                      <button
+                        key={row.provider}
+                        className="rc-social-button"
+                        type="button"
+                        disabled={passwordBusy || !row.available}
+                        onClick={() => {
+                          setPasswordBusy(true)
+                          window.location.assign(
+                            getOAuthStartUrl(row.provider, {
+                              purpose: 'reauth',
+                              returnTo: 'account',
+                            }),
+                          )
+                        }}
+                      >
+                        {row.provider === 'google' ? <GoogleIcon /> : <AppleIcon />}
+                        <span>Continue with {connectedProviderLabel(row.provider)}</span>
+                      </button>
+                    ))}
+                </div>
+                {passwordError && (
+                  <p className="rc-connected-error" role="alert">
+                    {passwordError}
+                  </p>
+                )}
+                <div className="rc-profile-logout-actions">
+                  <button
+                    className="rc-profile-logout-cancel"
+                    type="button"
+                    onClick={closeSetPassword}
+                    disabled={passwordBusy}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </dialog>
+    </>
+  )
+}
+
+function ProfileScreen({
+  onNavigate,
+  onLogout,
+  onProfileChange,
+  initialNotice = '',
+  onInitialNoticeShown,
+  user,
+  profile,
+}) {
   const [notice, setNotice] = useState('')
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -123,6 +722,12 @@ function ProfileScreen({ onNavigate, onLogout, onProfileChange, user, profile })
   const logoutDialogRef = useRef(null)
   const editDialogRef = useRef(null)
   const avatarInputRef = useRef(null)
+
+  useEffect(() => {
+    if (!initialNotice) return
+    setNotice(initialNotice)
+    onInitialNoticeShown?.()
+  }, [initialNotice, onInitialNoticeShown])
 
   const showPlaceholder = (message) => setNotice(message)
   const displayName =
@@ -335,6 +940,8 @@ function ProfileScreen({ onNavigate, onLogout, onProfileChange, user, profile })
             }
           />
         </ProfileSection>
+
+        <ConnectedAccountsSection onNotice={setNotice} />
 
         <ProfileSection title="My Activity">
           <ProfileMenuRow

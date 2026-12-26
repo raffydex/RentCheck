@@ -2,7 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { DatabaseSync } from 'node:sqlite'
+import pg from 'pg'
+
+const { Pool } = pg
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url))
 const schemaPath = path.join(serverDir, 'schema.sql')
@@ -37,65 +39,83 @@ const properties = [
   ['11111111-1111-4111-8111-111111111107', 'Duplex', 'Victoria Island, Lagos', 'Lagos', 'Eti-Osa', 2400000, 235000000, 150000, 3, 3, '2,100 ft²', 0, 1, '/images/properties/duplex-1.webp'],
 ]
 
-export function openDatabase(dbPath) {
-  if (dbPath !== ':memory:') {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true })
-  }
-
-  const db = new DatabaseSync(dbPath)
-  db.exec('PRAGMA foreign_keys = ON')
-  if (dbPath !== ':memory:') {
-    db.exec('PRAGMA journal_mode = WAL')
-  }
-  db.exec(fs.readFileSync(schemaPath, 'utf8'))
-  ensureSchemaMigrations(db)
-  seedDatabase(db)
-  return db
+export function createPool(connectionString, options = {}) {
+  const pool = new Pool({
+    connectionString,
+    max: options.max ?? 5,
+    idleTimeoutMillis: options.idleTimeoutMillis ?? 30000,
+    connectionTimeoutMillis: options.connectionTimeoutMillis ?? 10000,
+  })
+  pool.on('error', (error) => {
+    console.error('PostgreSQL pool error:', error.message)
+  })
+  return pool
 }
 
-function ensureSchemaMigrations(db) {
-  const codeColumns = db.prepare('PRAGMA table_info(email_verification_codes)').all()
-  if (!codeColumns.some((column) => column.name === 'purpose')) {
-    db.exec("ALTER TABLE email_verification_codes ADD COLUMN purpose TEXT NOT NULL DEFAULT 'verify'")
-  }
-  const propertyColumns = db.prepare('PRAGMA table_info(properties)').all()
-  if (!propertyColumns.some((column) => column.name === 'cost_breakdown_json')) {
-    db.exec('ALTER TABLE properties ADD COLUMN cost_breakdown_json TEXT')
-  }
-  if (!propertyColumns.some((column) => column.name === 'about_sections_json')) {
-    db.exec('ALTER TABLE properties ADD COLUMN about_sections_json TEXT')
+export async function applySchema(db) {
+  const statements = fs.readFileSync(schemaPath, 'utf8')
+    .split(';')
+    .map((statement) => statement.trim())
+    .filter(Boolean)
+  for (const statement of statements) {
+    await db.query(statement)
   }
 }
 
-export function seedDatabase(db) {
-  const now = new Date().toISOString()
+export async function withTransaction(db, callback) {
+  const client = await db.connect()
+  try {
+    await client.query('BEGIN')
+    const result = await callback(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}
 
-  const insertRole = db.prepare('INSERT OR IGNORE INTO roles (id, name) VALUES (?, ?)')
-  roles.forEach((role, index) => insertRole.run(index + 1, role))
+export async function openDatabase(connectionString) {
+  const db = createPool(connectionString)
+  try {
+    await initializeDatabase(db)
+    return db
+  } catch (error) {
+    await db.end()
+    throw error
+  }
+}
 
-  const insertArea = db.prepare(
-    'INSERT OR IGNORE INTO inspection_areas (id, label, sort_order, is_active) VALUES (?, ?, ?, 1)',
-  )
-  inspectionAreas.forEach((area) => insertArea.run(...area))
+export async function initializeDatabase(db) {
+  await applySchema(db)
+  await seedDatabase(db)
+}
 
-  const insertSlot = db.prepare(
-    'INSERT OR IGNORE INTO inspection_time_slots (id, label, start_time, is_active) VALUES (?, ?, ?, 1)',
-  )
-  timeSlots.forEach((slot) => insertSlot.run(...slot))
+export async function seedDatabase(db) {
+  const now = new Date()
 
-  const insertProperty = db.prepare(`
-    INSERT OR IGNORE INTO properties (
-      id, category, location_text, state, lga,
-      rent_kobo, buy_kobo, shortlet_kobo, bedrooms, bathrooms, area_text,
-      furnished, has_virtual_tour, agent_display_name, cost_breakdown_json,
-      about_sections_json, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Babalola Samuel', ?, ?, 'active', ?, ?)
-  `)
-  const insertMedia = db.prepare(`
-    INSERT OR IGNORE INTO property_media (
-      id, property_id, kind, url, alt_text, sort_order, is_primary, created_at
-    ) VALUES (?, ?, 'image', ?, ?, ?, ?, ?)
-  `)
+  for (const [index, role] of roles.entries()) {
+    await db.query(
+      'INSERT INTO roles (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [index + 1, role],
+    )
+  }
+
+  for (const area of inspectionAreas) {
+    await db.query(
+      'INSERT INTO inspection_areas (id, label, sort_order, is_active) VALUES ($1, $2, $3, TRUE) ON CONFLICT DO NOTHING',
+      area,
+    )
+  }
+
+  for (const slot of timeSlots) {
+    await db.query(
+      'INSERT INTO inspection_time_slots (id, label, start_time, is_active) VALUES ($1, $2, $3, TRUE) ON CONFLICT DO NOTHING',
+      slot,
+    )
+  }
 
   const powerOptions = [
     ['24/7 power supply', 'Water treatment plant', 'Prepaid meter'],
@@ -118,7 +138,7 @@ export function seedDatabase(db) {
     ['Residential area', 'Good drainage', 'Near recreation centers'],
   ]
 
-  properties.forEach((property, index) => {
+  for (const [index, property] of properties.entries()) {
     const [
       id, category, location, state, lga, rent, buy, shortlet,
       bedrooms, bathrooms, area, furnished, virtualTour, image,
@@ -173,52 +193,102 @@ export function seedDatabase(db) {
       },
     ]
 
-    insertProperty.run(
-      id, category, location, state, lga,
-      rent * 100, buy * 100, shortlet * 100, bedrooms, bathrooms, area,
-      furnished, virtualTour,
-      JSON.stringify(costBreakdown),
-      JSON.stringify(aboutSections),
-      now, now,
+    await db.query(
+      `INSERT INTO properties (
+        id, category, location_text, state, lga,
+        rent_kobo, buy_kobo, shortlet_kobo, bedrooms, bathrooms, area_text,
+        furnished, has_virtual_tour, agent_display_name, cost_breakdown_json,
+        about_sections_json, status, created_at, updated_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+        'Babalola Samuel', $14, $15, 'active', $16, $17
+      ) ON CONFLICT DO NOTHING`,
+      [
+        id, category, location, state, lga,
+        rent * 100, buy * 100, shortlet * 100, bedrooms, bathrooms, area,
+        Boolean(furnished), Boolean(virtualTour),
+        JSON.stringify(costBreakdown),
+        JSON.stringify(aboutSections),
+        now, now,
+      ],
     )
 
-    insertMedia.run(
-      `21111111-1111-4111-8111-${id.slice(-12)}`,
-      id,
-      image,
-      `${category} interior at ${location}`,
-      0,
-      1,
-      now,
+    await db.query(
+      `INSERT INTO property_media (
+        id, property_id, kind, url, alt_text, sort_order, is_primary, created_at
+      ) VALUES ($1, $2, 'image', $3, $4, 0, TRUE, $5) ON CONFLICT DO NOTHING`,
+      [
+        `21111111-1111-4111-8111-${id.slice(-12)}`,
+        id,
+        image,
+        `${category} interior at ${location}`,
+        now,
+      ],
     )
-  })
+  }
 }
 
-export function createUserRecords(db, { firstName, lastName, email, passwordHash }) {
-  const now = new Date().toISOString()
+export async function createOAuthUserRecords(db, {
+  firstName,
+  lastName,
+  email,
+  provider,
+  sub,
+  providerEmail,
+  emailVerified,
+}) {
+  const now = new Date()
   const userId = randomUUID()
-  db.exec('BEGIN')
-  try {
-    db.prepare(`
-      INSERT INTO users (id, email, password_hash, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(userId, email, passwordHash, now, now)
-    db.prepare(`
-      INSERT INTO user_profiles (user_id, first_name, last_name, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(userId, firstName, lastName, now, now)
-    db.prepare(`
-      INSERT INTO user_preferences (user_id, inspection_interest, notifications_enabled, updated_at)
-      VALUES (?, 0, 0, ?)
-    `).run(userId, now)
-    db.prepare(`
-      INSERT INTO user_roles (user_id, role_id, created_at)
-      SELECT ?, id, ? FROM roles WHERE name = 'seeker'
-    `).run(userId, now)
-    db.exec('COMMIT')
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
+  await withTransaction(db, async (client) => {
+    await client.query(
+      'INSERT INTO users (id, email, password_hash, email_verified_at, created_at, updated_at) VALUES ($1, $2, NULL, $3, $4, $5)',
+      [userId, email, now, now, now],
+    )
+    await client.query(
+      'INSERT INTO user_profiles (user_id, first_name, last_name, created_at, updated_at) VALUES ($1, $2, $3, $4, $5)',
+      [userId, firstName, lastName, now, now],
+    )
+    await client.query(
+      'INSERT INTO user_preferences (user_id, inspection_interest, notifications_enabled, updated_at) VALUES ($1, FALSE, FALSE, $2)',
+      [userId, now],
+    )
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, created_at)
+       SELECT $1, id, $2 FROM roles WHERE name = 'seeker'`,
+      [userId, now],
+    )
+    await client.query(
+      `INSERT INTO user_identities (
+        id, user_id, provider, provider_user_id, provider_email, email_verified,
+        last_login_at, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [randomUUID(), userId, provider, sub, providerEmail || null, Boolean(emailVerified), now, now, now],
+    )
+  })
+  return userId
+}
+
+export async function createUserRecords(db, { firstName, lastName, email, passwordHash }) {
+  const now = new Date()
+  const userId = randomUUID()
+  await withTransaction(db, async (client) => {
+    await client.query(
+      'INSERT INTO users (id, email, password_hash, created_at, updated_at) VALUES ($1, $2, $3, $4, $5)',
+      [userId, email, passwordHash, now, now],
+    )
+    await client.query(
+      'INSERT INTO user_profiles (user_id, first_name, last_name, created_at, updated_at) VALUES ($1, $2, $3, $4, $5)',
+      [userId, firstName, lastName, now, now],
+    )
+    await client.query(
+      'INSERT INTO user_preferences (user_id, inspection_interest, notifications_enabled, updated_at) VALUES ($1, FALSE, FALSE, $2)',
+      [userId, now],
+    )
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, created_at)
+       SELECT $1, id, $2 FROM roles WHERE name = 'seeker'`,
+      [userId, now],
+    )
+  })
   return userId
 }

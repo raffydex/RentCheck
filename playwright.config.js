@@ -17,7 +17,7 @@ export default defineConfig({
   ],
   webServer: {
     command:
-      'rm -rf test-artifacts && mkdir -p test-artifacts && node server/index.js > test-artifacts/api.log 2>&1',
+      'rm -rf test-artifacts && mkdir -p test-artifacts && node server/test-server.js > test-artifacts/api.log 2>&1',
     url: `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: false,
     timeout: 30000,
@@ -25,8 +25,6 @@ export default defineConfig({
       NODE_ENV: 'test',
       API_HOST: '127.0.0.1',
       API_PORT: String(port),
-      DATABASE_PATH: 'test-artifacts/rentcheck.db',
-      UPLOADS_DIR: 'test-artifacts/uploads',
       AUTH_SECRET: 'ui-test-secret',
       RESEND_API_KEY: '',
       EMAIL_FROM: 'RentCheck <ui-test@example.com>',

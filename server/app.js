@@ -1,15 +1,17 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import {
   ApiError,
   createRateLimiter,
   getClientAddress,
   readJsonBody,
+  readRequestBody,
   sendError,
   sendJson,
 } from './lib/http.js'
 import { getAuthenticatedUser } from './lib/session.js'
+import { contentTypeForKey, createStorage } from './lib/storage.js'
+import { createOAuthService } from './lib/oauth.js'
 import * as auth from './modules/auth.js'
+import * as oauth from './modules/oauth.js'
 import * as catalog from './modules/catalog.js'
 import * as inspections from './modules/inspections.js'
 import * as profile from './modules/profile.js'
@@ -48,17 +50,27 @@ const routes = [
   route('POST', '/api/auth/login', auth.login, { body: 'json' }),
   route('POST', '/api/auth/logout', auth.logout),
   route('GET', '/api/auth/me', auth.me),
+  route('POST', '/api/auth/reauth', auth.reauth, { body: 'json' }),
+
+  route('GET', '/api/auth/oauth/providers', oauth.providers),
+  route('GET', '/api/auth/oauth/:provider/start', oauth.start),
+  route('GET', '/api/auth/oauth/:provider/callback', oauth.callback),
+  route('POST', '/api/auth/oauth/:provider/callback', oauth.callback, { body: 'form' }),
+
+  route('GET', '/api/account/identities', oauth.listIdentities),
+  route('POST', '/api/account/password', oauth.setPassword, { body: 'json' }),
+  route('DELETE', '/api/account/identities/:provider', oauth.disconnect),
 
   route('GET', '/api/profile', profile.getProfile),
   route('PATCH', '/api/profile', profile.updateProfile, { body: 'json' }),
   route('POST', '/api/profile/avatar', profile.uploadAvatar, { body: 'raw' }),
   route('PATCH', '/api/preferences', profile.updatePreferences, { body: 'json' }),
 
-  route('GET', '/api/properties', (ctx) => {
-    sendJson(ctx.res, 200, catalog.listProperties(ctx.db, ctx.url.searchParams))
+  route('GET', '/api/properties', async (ctx) => {
+    sendJson(ctx.res, 200, await catalog.listProperties(ctx.db, ctx.url.searchParams))
   }),
-  route('GET', '/api/properties/:id', (ctx) => {
-    sendJson(ctx.res, 200, catalog.getProperty(ctx.db, ctx.params.id))
+  route('GET', '/api/properties/:id', async (ctx) => {
+    sendJson(ctx.res, 200, await catalog.getProperty(ctx.db, ctx.params.id))
   }),
   route('GET', '/api/saved-properties', saved.listSavedProperties),
   route('POST', '/api/saved-properties/:propertyId', saved.saveProperty),
@@ -88,25 +100,21 @@ function applyCors(req, res, config) {
   }
 }
 
-function serveAvatar(ctx) {
+async function serveAvatar(ctx) {
   const filename = ctx.params.filename
   if (!/^[a-f0-9-]+\.(jpg|png|webp)$/i.test(filename)) {
     throw new ApiError(404, 'MEDIA_NOT_FOUND', 'File not found.')
   }
 
-  const filePath = path.join(ctx.config.uploadsDir, 'avatars', filename)
-  if (!fs.existsSync(filePath)) {
+  const object = await ctx.storage.get(`avatars/${filename}`)
+  if (!object) {
     throw new ApiError(404, 'MEDIA_NOT_FOUND', 'File not found.')
   }
 
-  const types = {
-    '.jpg': 'image/jpeg',
-    '.png': 'image/png',
-    '.webp': 'image/webp',
-  }
-  const data = fs.readFileSync(filePath)
+  const data = object.body
+  const contentType = object.contentType || contentTypeForKey(filename)
   ctx.res.writeHead(200, {
-    'Content-Type': types[path.extname(filename).toLowerCase()],
+    'Content-Type': contentType,
     'Content-Length': data.length,
     'Cache-Control': 'private, max-age=3600',
     'X-Content-Type-Options': 'nosniff',
@@ -116,7 +124,13 @@ function serveAvatar(ctx) {
 
 const avatarRoute = route('GET', '/api/media/avatars/:filename', serveAvatar)
 
-export function createApp({ db, config, emailSender }) {
+export function createApp({
+  db,
+  config,
+  emailSender,
+  storage = createStorage(config),
+  oauth: oauthService = createOAuthService(config),
+}) {
   const limiters = {
     register: createRateLimiter({ windowMs: 60 * 60 * 1000, max: 20 }),
     resendCode: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 }),
@@ -124,6 +138,10 @@ export function createApp({ db, config, emailSender }) {
     resetPassword: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 }),
     verify: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 }),
     login: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }),
+    reauth: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }),
+    accountPassword: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }),
+    oauthStart: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 }),
+    oauthCallback: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 60 }),
   }
 
   return async function handleRequest(req, res) {
@@ -179,6 +197,8 @@ export function createApp({ db, config, emailSender }) {
       db,
       config,
       emailSender,
+      storage,
+      oauth: oauthService,
       limiters,
       clientAddress: getClientAddress(req, config.trustProxy),
       user: null,
@@ -188,8 +208,15 @@ export function createApp({ db, config, emailSender }) {
     try {
       if (candidate.body === 'json') {
         ctx.body = await readJsonBody(req)
+      } else if (candidate.body === 'form') {
+        const contentType = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+        if (contentType !== 'application/x-www-form-urlencoded') {
+          throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send form data with Content-Type: application/x-www-form-urlencoded.')
+        }
+        const buffer = await readRequestBody(req, 64 * 1024)
+        ctx.body = Object.fromEntries(new URLSearchParams(buffer.toString('utf8')))
       }
-      ctx.user = getAuthenticatedUser(req, db, config)
+      ctx.user = await getAuthenticatedUser(req, db, config)
       await candidate.handler(ctx)
     } catch (error) {
       if (res.headersSent) {

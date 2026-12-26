@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
@@ -21,22 +20,25 @@ const avatarTypes = {
   },
 }
 
-function readProfile(db, userId) {
-  const row = db.prepare(`
+const avatarUrlPrefix = '/api/media/avatars/'
+
+async function readProfile(db, userId) {
+  const { rows } = await db.query(`
     SELECT p.first_name, p.last_name, p.phone, p.avatar_url, u.email
     FROM user_profiles p
     JOIN users u ON u.id = p.user_id
-    WHERE p.user_id = ?
-  `).get(userId)
+    WHERE p.user_id = $1
+  `, [userId])
+  const row = rows[0]
   if (!row) {
     throw new ApiError(404, 'PROFILE_NOT_FOUND', 'Profile not found.')
   }
   return row
 }
 
-export function getProfile(ctx) {
+export async function getProfile(ctx) {
   const user = requireAuth(ctx)
-  sendJson(ctx.res, 200, readProfile(ctx.db, user.id))
+  sendJson(ctx.res, 200, await readProfile(ctx.db, user.id))
 }
 
 export async function updateProfile(ctx) {
@@ -45,29 +47,30 @@ export async function updateProfile(ctx) {
   const fields = {}
   const updates = []
   const params = []
+  const addParam = (value) => {
+    params.push(value)
+    return `$${params.length}`
+  }
 
   if (body.first_name !== undefined) {
     if (!isNonEmptyString(body.first_name, 100)) {
       fields.first_name = 'Enter your first name.'
     } else {
-      updates.push('first_name = ?')
-      params.push(body.first_name.trim())
+      updates.push(`first_name = ${addParam(body.first_name.trim())}`)
     }
   }
   if (body.last_name !== undefined) {
     if (!isNonEmptyString(body.last_name, 100)) {
       fields.last_name = 'Enter your last name.'
     } else {
-      updates.push('last_name = ?')
-      params.push(body.last_name.trim())
+      updates.push(`last_name = ${addParam(body.last_name.trim())}`)
     }
   }
   if (body.phone !== undefined) {
     if (body.phone !== null && body.phone !== '' && (typeof body.phone !== 'string' || body.phone.trim().length > 30)) {
       fields.phone = 'Enter a phone number with 30 characters or fewer.'
     } else {
-      updates.push('phone = ?')
-      params.push(body.phone === null || body.phone === '' ? null : body.phone.trim())
+      updates.push(`phone = ${addParam(body.phone === null || body.phone === '' ? null : body.phone.trim())}`)
     }
   }
 
@@ -76,14 +79,14 @@ export async function updateProfile(ctx) {
   }
 
   if (updates.length > 0) {
-    updates.push('updated_at = ?')
-    params.push(new Date().toISOString(), user.id)
-    ctx.db.prepare(`
-      UPDATE user_profiles SET ${updates.join(', ')} WHERE user_id = ?
-    `).run(...params)
+    updates.push(`updated_at = ${addParam(new Date())}`)
+    await ctx.db.query(
+      `UPDATE user_profiles SET ${updates.join(', ')} WHERE user_id = ${addParam(user.id)}`,
+      params,
+    )
   }
 
-  sendJson(ctx.res, 200, readProfile(ctx.db, user.id))
+  sendJson(ctx.res, 200, await readProfile(ctx.db, user.id))
 }
 
 export async function uploadAvatar(ctx) {
@@ -99,46 +102,57 @@ export async function uploadAvatar(ctx) {
     throw new ApiError(400, 'INVALID_IMAGE', 'The uploaded file is not a valid image.')
   }
 
-  const avatarDir = path.join(ctx.config.uploadsDir, 'avatars')
-  fs.mkdirSync(avatarDir, { recursive: true })
   const filename = `${user.id}-${randomUUID()}${type.ext}`
-  fs.writeFileSync(path.join(avatarDir, filename), buffer)
+  const key = `avatars/${filename}`
+  const avatarUrl = `${avatarUrlPrefix}${filename}`
+  const previous = (await readProfile(ctx.db, user.id)).avatar_url
 
-  const avatarUrl = `/api/media/avatars/${filename}`
-  const previous = readProfile(ctx.db, user.id).avatar_url
-  ctx.db.prepare(`
-    UPDATE user_profiles SET avatar_url = ?, updated_at = ? WHERE user_id = ?
-  `).run(avatarUrl, new Date().toISOString(), user.id)
+  await ctx.storage.put(key, buffer, contentType)
 
-  if (previous && previous.startsWith('/api/media/avatars/')) {
-    const oldName = path.basename(previous)
-    fs.rm(path.join(avatarDir, oldName), { force: true }, () => {})
+  try {
+    await ctx.db.query(`
+      UPDATE user_profiles SET avatar_url = $1, updated_at = $2 WHERE user_id = $3
+    `, [avatarUrl, new Date(), user.id])
+  } catch (error) {
+    await ctx.storage.delete(key).catch(() => {})
+    throw error
+  }
+
+  if (previous && previous.startsWith(avatarUrlPrefix)) {
+    const previousName = path.posix.basename(previous)
+    if (previousName !== filename) {
+      await ctx.storage.delete(`avatars/${previousName}`).catch((error) => {
+        console.warn('Unable to delete previous avatar:', error.message)
+      })
+    }
   }
 
   sendJson(ctx.res, 200, { avatar_url: avatarUrl })
 }
 
-export function updatePreferences(ctx) {
+export async function updatePreferences(ctx) {
   const user = requireAuth(ctx)
   const body = ctx.body
   const fields = {}
   const updates = []
   const params = []
+  const addParam = (value) => {
+    params.push(value)
+    return `$${params.length}`
+  }
 
   if (body.inspection_interest !== undefined) {
     if (typeof body.inspection_interest !== 'boolean') {
       fields.inspection_interest = 'Use true or false.'
     } else {
-      updates.push('inspection_interest = ?')
-      params.push(body.inspection_interest ? 1 : 0)
+      updates.push(`inspection_interest = ${addParam(body.inspection_interest)}`)
     }
   }
   if (body.notifications_enabled !== undefined) {
     if (typeof body.notifications_enabled !== 'boolean') {
       fields.notifications_enabled = 'Use true or false.'
     } else {
-      updates.push('notifications_enabled = ?')
-      params.push(body.notifications_enabled ? 1 : 0)
+      updates.push(`notifications_enabled = ${addParam(body.notifications_enabled)}`)
     }
   }
 
@@ -147,13 +161,13 @@ export function updatePreferences(ctx) {
   }
 
   if (updates.length > 0) {
-    updates.push('updated_at = ?')
-    params.push(new Date().toISOString(), user.id)
-    ctx.db.prepare(`
-      UPDATE user_preferences SET ${updates.join(', ')} WHERE user_id = ?
-    `).run(...params)
+    updates.push(`updated_at = ${addParam(new Date())}`)
+    await ctx.db.query(
+      `UPDATE user_preferences SET ${updates.join(', ')} WHERE user_id = ${addParam(user.id)}`,
+      params,
+    )
   }
 
-  const payload = userSessionPayload(ctx.db, user.id)
+  const payload = await userSessionPayload(ctx.db, user.id)
   sendJson(ctx.res, 200, payload ? payload.preferences : { inspection_interest: false, notifications_enabled: false })
 }

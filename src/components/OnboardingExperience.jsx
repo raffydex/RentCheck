@@ -16,7 +16,7 @@ import MyInspectionsScreen from './MyInspectionsScreen.jsx'
 import { ForgotPasswordScreen, ResetPasswordScreen } from './PasswordResetScreens.jsx'
 import ProfileScreen from './ProfileScreen.jsx'
 import PropertyDetailsScreen from './PropertyDetailsScreen.jsx'
-import { getCurrentSession, logoutAccount } from '../api/auth.js'
+import { getCurrentSession, logoutAccount, oauthErrorMessage } from '../api/auth.js'
 import { getProperty } from '../api/properties.js'
 import { listSavedProperties, saveProperty, unsaveProperty } from '../api/saved.js'
 import { listNotifications, markNotificationRead } from '../api/notifications.js'
@@ -196,8 +196,64 @@ const homeSectionTargets = {
   saved: 'property-listings',
 }
 
+function readOAuthReturn() {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const errorCode = params.get('oauth_error')
+    const result = {
+      error: errorCode ? oauthErrorMessage(errorCode) : '',
+      errorCode: errorCode || '',
+      returnAccount: params.get('oauth_return') === 'account',
+      connected: params.get('connected') || '',
+      reauthenticated: params.get('reauthenticated') || '',
+    }
+    if (
+      params.has('oauth_error') ||
+      params.has('oauth') ||
+      params.has('oauth_return') ||
+      params.has('connected') ||
+      params.has('reauthenticated')
+    ) {
+      params.delete('oauth_error')
+      params.delete('oauth')
+      params.delete('oauth_return')
+      params.delete('connected')
+      params.delete('reauthenticated')
+      const search = params.toString()
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`,
+      )
+    }
+    return result
+  } catch {
+    return { error: '', errorCode: '', returnAccount: false, connected: '', reauthenticated: '' }
+  }
+}
+
+function postSplashScreen({ error, errorCode, returnAccount, status }) {
+  if (returnAccount && status === 'authed') {
+    if (errorCode === 'link_session_expired' || errorCode === 'reauth_required') return 'login'
+    return 'profile'
+  }
+  if (error) return 'login'
+  if (status === 'authed') return 'home'
+  return 'onboarding'
+}
+
+function oauthProviderLabel(provider) {
+  if (provider === 'google') return 'Google'
+  if (provider === 'apple') return 'Apple'
+  return ''
+}
+
 function OnboardingExperience() {
-  const [activeScreen, setActiveScreen] = useState('splash')
+  const [oauthReturn] = useState(readOAuthReturn)
+  const oauthReturnError = oauthReturn.error
+  const [activeScreen, setActiveScreen] = useState(
+    oauthReturnError && !oauthReturn.returnAccount ? 'login' : 'splash',
+  )
   const [activeIndex, setActiveIndex] = useState(0)
   const [activeInspectionTab, setActiveInspectionTab] = useState('upcoming')
   const [inspections, setInspections] = useState([])
@@ -216,6 +272,15 @@ function OnboardingExperience() {
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState('')
   const [pendingResetEmail, setPendingResetEmail] = useState('')
   const [loginNotice, setLoginNotice] = useState('')
+  const [loginError, setLoginError] = useState(() => oauthReturn.error)
+  const [accountNotice, setAccountNotice] = useState(() => {
+    if (oauthReturn.returnAccount && oauthReturn.error) return oauthReturn.error
+    if (oauthReturn.connected) return `${oauthProviderLabel(oauthReturn.connected)} connected.`
+    if (oauthReturn.reauthenticated) {
+      return 'Identity confirmed. For 10 minutes, you can set a password or disconnect a sign-in method.'
+    }
+    return ''
+  })
   const splashDoneRef = useRef(false)
   const sessionStatusRef = useRef('checking')
   const isFixedScreen = [
@@ -323,6 +388,7 @@ function OnboardingExperience() {
     sessionStatusRef.current = 'authed'
     setPendingVerificationEmail('')
     setLoginNotice('')
+    setLoginError('')
     setActiveInspectionTab('upcoming')
     setActiveScreen('home')
   }
@@ -361,6 +427,7 @@ function OnboardingExperience() {
     }
     clearLegacyLocalUserData()
     setSessionData(null)
+    setLoginError('')
     sessionStatusRef.current = 'guest'
     setHomeNavigationRequest(null)
     setHomeActiveNavItem('home')
@@ -436,9 +503,12 @@ function OnboardingExperience() {
       if (splashDoneRef.current) {
         setActiveScreen((currentScreen) =>
           currentScreen === 'splash'
-            ? status === 'authed'
-              ? 'home'
-              : 'onboarding'
+            ? postSplashScreen({
+                error: oauthReturnError,
+                errorCode: oauthReturn.errorCode,
+                returnAccount: oauthReturn.returnAccount,
+                status,
+              })
             : currentScreen,
         )
       }
@@ -457,7 +527,7 @@ function OnboardingExperience() {
     return () => {
       active = false
     }
-  }, [])
+  }, [oauthReturn, oauthReturnError])
 
   const sessionUserId = sessionData?.user?.id
   useEffect(() => {
@@ -506,15 +576,18 @@ function OnboardingExperience() {
       if (sessionStatusRef.current === 'checking') return
       setActiveScreen((currentScreen) =>
         currentScreen === 'splash'
-          ? sessionStatusRef.current === 'authed'
-            ? 'home'
-            : 'onboarding'
+          ? postSplashScreen({
+              error: oauthReturnError,
+              errorCode: oauthReturn.errorCode,
+              returnAccount: oauthReturn.returnAccount,
+              status: sessionStatusRef.current,
+            })
           : currentScreen,
       )
     }, 2000)
 
     return () => window.clearTimeout(splashTimeout)
-  }, [])
+  }, [oauthReturn, oauthReturnError])
 
   const activeView =
     activeScreen === 'splash' ? (
@@ -528,8 +601,10 @@ function OnboardingExperience() {
     ) : activeScreen === 'login' ? (
       <LoginScreen
         notice={loginNotice}
+        errorNotice={loginError}
         onNavigate={(screen) => {
           setLoginNotice('')
+          setLoginError('')
           setActiveScreen(screen)
         }}
         onAuthenticated={handleAuthenticated}
@@ -637,6 +712,8 @@ function OnboardingExperience() {
       <ProfileScreen
         user={sessionData?.user}
         profile={sessionData?.profile}
+        initialNotice={accountNotice}
+        onInitialNoticeShown={() => setAccountNotice('')}
         onProfileChange={handleProfileUpdated}
         onNavigate={handleAppNavigation}
         onLogout={handleLogout}

@@ -9,8 +9,8 @@ import {
   hashToken,
 } from './security.js'
 
-export function userSessionPayload(db, userId) {
-  const row = db.prepare(`
+export async function userSessionPayload(db, userId) {
+  const { rows } = await db.query(`
     SELECT
       u.id, u.email, u.email_verified_at, u.status,
       p.first_name, p.last_name, p.phone, p.avatar_url,
@@ -18,8 +18,9 @@ export function userSessionPayload(db, userId) {
     FROM users u
     JOIN user_profiles p ON p.user_id = u.id
     JOIN user_preferences pref ON pref.user_id = u.id
-    WHERE u.id = ?
-  `).get(userId)
+    WHERE u.id = $1
+  `, [userId])
+  const row = rows[0]
 
   if (!row) return null
 
@@ -45,21 +46,21 @@ export function userSessionPayload(db, userId) {
   }
 }
 
-export function createSession(db, config, userId) {
+export async function createSession(db, config, userId) {
   const token = createSessionToken()
   const now = new Date()
   const expiresAt = new Date(now.getTime() + config.sessionDays * 24 * 60 * 60 * 1000)
 
-  db.prepare(`
+  await db.query(`
     INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(
+    VALUES ($1, $2, $3, $4, $5)
+  `, [
     randomUUID(),
     userId,
     hashToken(token),
-    expiresAt.toISOString(),
-    now.toISOString(),
-  )
+    expiresAt,
+    now,
+  ])
 
   const maxAge = config.sessionDays * 24 * 60 * 60
   return {
@@ -88,21 +89,22 @@ export function getSessionToken(req, config) {
   return cookies[config.sessionCookieName] ?? ''
 }
 
-export function getAuthenticatedUser(req, db, config) {
+export async function getAuthenticatedUser(req, db, config) {
   const token = getSessionToken(req, config)
   if (!token) return null
 
-  const now = new Date().toISOString()
-  const row = db.prepare(`
+  const now = new Date()
+  const { rows } = await db.query(`
     SELECT
-      u.id, u.email, u.email_verified_at, u.status
+      u.id, u.email, u.email_verified_at, u.status, s.reauthenticated_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ?
+    WHERE s.token_hash = $1
       AND s.revoked_at IS NULL
-      AND s.expires_at > ?
+      AND s.expires_at > $2
       AND u.status = 'active'
-  `).get(hashToken(token), now)
+  `, [hashToken(token), now])
+  const row = rows[0]
 
   if (!row) return null
 
@@ -111,8 +113,18 @@ export function getAuthenticatedUser(req, db, config) {
     email: row.email,
     email_verified_at: row.email_verified_at,
     status: row.status,
+    reauthenticatedAt: row.reauthenticated_at,
     sessionToken: token,
   }
+}
+
+export async function markSessionReauthenticated(db, userId, token, now = new Date()) {
+  if (!token) return
+  await db.query(`
+    UPDATE sessions
+    SET reauthenticated_at = $1
+    WHERE token_hash = $2 AND user_id = $3 AND revoked_at IS NULL
+  `, [now, hashToken(token), userId])
 }
 
 export function requireAuth(ctx) {
@@ -122,12 +134,12 @@ export function requireAuth(ctx) {
   return ctx.user
 }
 
-export function revokeCurrentSession(req, db, config) {
+export async function revokeCurrentSession(req, db, config) {
   const token = getSessionToken(req, config)
   if (!token) return
-  db.prepare(`
+  await db.query(`
     UPDATE sessions
-    SET revoked_at = ?
-    WHERE token_hash = ? AND revoked_at IS NULL
-  `).run(new Date().toISOString(), hashToken(token))
+    SET revoked_at = $1
+    WHERE token_hash = $2 AND revoked_at IS NULL
+  `, [new Date(), hashToken(token)])
 }

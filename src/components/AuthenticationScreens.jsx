@@ -1,6 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
+  getOAuthProviders,
+  getOAuthStartUrl,
   loginAccount,
+  oauthErrorMessage,
   registerAccount,
   resendEmailCode,
   verifyEmailCode,
@@ -37,7 +40,7 @@ function EyeIcon({ visible }) {
   )
 }
 
-function GoogleIcon() {
+export function GoogleIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path
@@ -60,9 +63,9 @@ function GoogleIcon() {
   )
 }
 
-function AppleIcon() {
+export function AppleIcon() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="rc-apple-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M16.4 1.5c0 1.1-.4 2.2-1.2 3.1-.8.9-2 1.5-3.2 1.4-.2-1.1.4-2.3 1.1-3.1.8-.9 2.1-1.5 3.3-1.4ZM20.7 17.2c-.6 1.3-.9 1.8-1.7 2.9-1.1 1.6-2.5 3.6-4.3 3.6-1.5 0-1.8-.9-3.8-.9s-2.4.9-3.9.9c-1.7 0-3.1-1.8-4.2-3.4-3-4.3-3.3-9.4-1.5-12.1 1.3-1.9 3.3-3 5.2-3 1.8 0 2.9 1 4.4 1 1.4 0 2.3-1 4.4-1 1.6 0 3.3.8 4.4 2.2-3.9 2.2-3.3 7.9.7 9.8Z" />
     </svg>
   )
@@ -122,18 +125,88 @@ export function InputField({
   )
 }
 
-function SocialButton({ provider, iconOnly = false, action }) {
+function SocialButton({
+  provider,
+  iconOnly = false,
+  action,
+  loading = false,
+  disabled = false,
+  unavailable = false,
+  onClick,
+}) {
+  const unavailableTitle = `${provider} ${action} is not available right now`
   return (
     <button
       className={`rc-social-button${iconOnly ? ' rc-social-button--icon-only' : ''}`}
       type="button"
-      aria-label={`${provider} ${action} is not available yet`}
-      title="Not available yet"
-      disabled
+      aria-label={`Continue with ${provider}`}
+      aria-busy={loading ? 'true' : undefined}
+      title={unavailable ? unavailableTitle : undefined}
+      disabled={disabled || loading || unavailable}
+      onClick={onClick}
     >
-      {provider === 'Google' ? <GoogleIcon /> : <AppleIcon />}
-      {!iconOnly && <span>{provider}</span>}
+      {loading ? (
+        <>
+          <span className="rc-social-button__spinner" aria-hidden="true" />
+          {!iconOnly && <span>Connecting…</span>}
+        </>
+      ) : (
+        <>
+          {provider === 'Google' ? <GoogleIcon /> : <AppleIcon />}
+          {!iconOnly && <span>{provider}</span>}
+        </>
+      )}
     </button>
+  )
+}
+
+function useOAuthFlow() {
+  const [availability, setAvailability] = useState(null)
+  const [oauthLoading, setOauthLoading] = useState('')
+  const [oauthError, setOauthError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    getOAuthProviders()
+      .then((providers) => {
+        if (active) setAvailability(providers)
+      })
+      .catch(() => {
+        if (active) setAvailability(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const startOAuth = (provider) => {
+    if (oauthLoading) return
+    setOauthError('')
+    const key = provider.toLowerCase()
+    if (availability && availability[key] === false) {
+      setOauthError(oauthErrorMessage(`${key}_unavailable`))
+      return
+    }
+    setOauthLoading(key)
+    window.location.assign(getOAuthStartUrl(key))
+  }
+
+  return { availability, oauthLoading, oauthError, startOAuth }
+}
+
+function OAuthUnavailableNote({ availability }) {
+  if (!availability) return null
+  const unavailable = ['Google', 'Apple'].filter(
+    (provider) => availability[provider.toLowerCase()] === false,
+  )
+  if (unavailable.length === 0) return null
+  const names = unavailable.length === 1
+    ? unavailable[0]
+    : `${unavailable.slice(0, -1).join(', ')} and ${unavailable.at(-1)}`
+  return (
+    <p className="rc-auth-unavailable">
+      Sign in with {names} is not available right now. Use your email and password instead.
+    </p>
   )
 }
 
@@ -163,12 +236,14 @@ export function AuthLayout({ title, description, children, variant }) {
   )
 }
 
-export function LoginScreen({ onNavigate, onAuthenticated, notice = '' }) {
+export function LoginScreen({ onNavigate, onAuthenticated, notice = '', errorNotice = '' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const { availability, oauthLoading, oauthError, startOAuth } = useOAuthFlow()
+  const shownError = formError || oauthError || errorNotice
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -231,9 +306,9 @@ export function LoginScreen({ onNavigate, onAuthenticated, notice = '' }) {
             Forgot Password?
           </button>
         </div>
-        {formError && (
+        {shownError && (
           <p className="rc-auth-error" role="alert">
-            {formError}
+            {shownError}
           </p>
         )}
         {notice && (
@@ -250,9 +325,24 @@ export function LoginScreen({ onNavigate, onAuthenticated, notice = '' }) {
         </button>
         <AuthDivider>Or log in with</AuthDivider>
         <div className="rc-social-options">
-          <SocialButton provider="Google" action="sign in" />
-          <SocialButton provider="Apple" action="sign in" />
+          <SocialButton
+            provider="Google"
+            action="sign in"
+            loading={oauthLoading === 'google'}
+            disabled={submitting || Boolean(oauthLoading)}
+            unavailable={availability?.google === false}
+            onClick={() => startOAuth('Google')}
+          />
+          <SocialButton
+            provider="Apple"
+            action="sign in"
+            loading={oauthLoading === 'apple'}
+            disabled={submitting || Boolean(oauthLoading)}
+            unavailable={availability?.apple === false}
+            onClick={() => startOAuth('Apple')}
+          />
         </div>
+        <OAuthUnavailableNote availability={availability} />
         <p className="rc-auth-footer">
           Don&apos;t have an account?{' '}
           <button
@@ -277,6 +367,7 @@ export function CreateAccountScreen({ onNavigate, onRegistered }) {
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const { availability, oauthLoading, oauthError, startOAuth } = useOAuthFlow()
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -370,9 +461,9 @@ export function CreateAccountScreen({ onNavigate, onRegistered }) {
           error={errors.confirm_password}
           autoComplete="new-password"
         />
-        {formError && (
+        {(formError || oauthError) && (
           <p className="rc-auth-error" role="alert">
-            {formError}
+            {formError || oauthError}
           </p>
         )}
         <button
@@ -384,9 +475,26 @@ export function CreateAccountScreen({ onNavigate, onRegistered }) {
         </button>
         <AuthDivider>Or Sign up with</AuthDivider>
         <div className="rc-social-options rc-social-options--icons">
-          <SocialButton provider="Google" action="sign up" iconOnly />
-          <SocialButton provider="Apple" action="sign up" iconOnly />
+          <SocialButton
+            provider="Google"
+            action="sign up"
+            iconOnly
+            loading={oauthLoading === 'google'}
+            disabled={submitting || Boolean(oauthLoading)}
+            unavailable={availability?.google === false}
+            onClick={() => startOAuth('Google')}
+          />
+          <SocialButton
+            provider="Apple"
+            action="sign up"
+            iconOnly
+            loading={oauthLoading === 'apple'}
+            disabled={submitting || Boolean(oauthLoading)}
+            unavailable={availability?.apple === false}
+            onClick={() => startOAuth('Apple')}
+          />
         </div>
+        <OAuthUnavailableNote availability={availability} />
         <p className="rc-auth-footer">
           Already have an account?{' '}
           <button
